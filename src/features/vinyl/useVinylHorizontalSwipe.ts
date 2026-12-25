@@ -24,15 +24,34 @@ export function useVinylHorizontalSwipe<T extends HTMLElement>(options: Options)
   const latest = useRef(options)
   latest.current = options
   const press = useRef<Press | undefined>(undefined)
+  const settleTimer = useRef<ReturnType<typeof setInterval> | undefined>(undefined)
   useEffect(() => {
     if (!options.active || press.current?.identity !== options.identity) { press.current = undefined; clearPreview() }
   }, [options.active, options.identity])
 
   function clearPreview() {
+    if (settleTimer.current !== undefined) { clearInterval(settleTimer.current); settleTimer.current = undefined }
     const node = surface.current
     node?.removeAttribute('data-vinyl-dragging')
     node?.style.removeProperty('--vinyl-swipe-x')
     node?.style.removeProperty('--vinyl-swipe-y')
+  }
+  function settlePreview() {
+    const node = surface.current
+    if (!node) return
+    const x = parseFloat(node.style.getPropertyValue('--vinyl-swipe-x')) || 0
+    const y = parseFloat(node.style.getPropertyValue('--vinyl-swipe-y')) || 0
+    if (!x && !y) { clearPreview(); return }
+    if (settleTimer.current !== undefined) clearInterval(settleTimer.current)
+    node.removeAttribute('data-vinyl-dragging')
+    const startTime = performance.now()
+    settleTimer.current = setInterval(() => {
+      const p = Math.min(1, (performance.now() - startTime) / 140)
+      if (p >= 1) { clearPreview(); return }
+      const remainder = (1 - p) ** 2
+      node.style.setProperty('--vinyl-swipe-x', `${x * remainder}px`)
+      node.style.setProperty('--vinyl-swipe-y', `${y * remainder}px`)
+    }, 16)
   }
   function preview(dx: number, dy: number) {
     const node = surface.current
@@ -44,15 +63,21 @@ export function useVinylHorizontalSwipe<T extends HTMLElement>(options: Options)
     node.setAttribute('data-vinyl-dragging', '')
     // Follow the finger directly over the active surface, bounded to avoid
     // overlapping the other gesture area. No React rerender per movement.
-    const offset = Math.max(-100, Math.min(100, main))
+    const limit = (vertical ? node.clientHeight : node.clientWidth) || 100
+    const offset = Math.max(-limit, Math.min(limit, main))
     node.style.removeProperty(vertical ? '--vinyl-swipe-x' : '--vinyl-swipe-y')
     node.style.setProperty(vertical ? '--vinyl-swipe-y' : '--vinyl-swipe-x', `${offset}px`)
   }
 
   function start(source: Press['source'], id: number, x: number, y: number, target: EventTarget) {
     const o = latest.current
-    if (!o.active || !o.canStart(target)) return
+    if (!o.active || !o.canStart(target)) {
+      if (press.current?.source !== 'touch') press.current = undefined
+      clearPreview()
+      return
+    }
     if (press.current?.source === 'touch') return
+    clearPreview()
     press.current = {source, id, x, y, identity: o.identity}
     o.onPress?.()
   }
@@ -67,7 +92,7 @@ export function useVinylHorizontalSwipe<T extends HTMLElement>(options: Options)
     const p = press.current
     if (!p || p.source !== source || p.id !== id) return false
     press.current = undefined
-    clearPreview()
+    settlePreview()
     const o = latest.current
     const dx = x - p.x, dy = y - p.y
     const wasDrag = Math.hypot(dx, dy) >= 7
@@ -84,7 +109,7 @@ export function useVinylHorizontalSwipe<T extends HTMLElement>(options: Options)
     const doc = el.ownerDocument
     const find = (event: TouchEvent, id: number) => Array.from(event.changedTouches).find(t => t.identifier === id)
     function touchStart(event: TouchEvent) {
-      if (event.touches.length !== 1) { press.current = undefined; return }
+      if (event.touches.length !== 1) { press.current = undefined; clearPreview(); latest.current.onDrag?.(); return }
       const t = event.changedTouches[0]
       if (t && event.target) start('touch', t.identifier, t.clientX, t.clientY, event.target)
     }
@@ -114,6 +139,7 @@ export function useVinylHorizontalSwipe<T extends HTMLElement>(options: Options)
       doc.removeEventListener('touchend', touchEnd, true)
       doc.removeEventListener('touchcancel', touchCancel, true)
       press.current = undefined
+      clearPreview()
     }
   }, [])
   return {

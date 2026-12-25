@@ -11,12 +11,12 @@ test('WebKit vinyl touch, parked needle and playback-driven rotation', {skip: !p
     stdin: {resolveDir: process.cwd(), loader: 'tsx', contents: `
 import React from 'react';import {createRoot} from 'react-dom/client';
 import {VinylTonearm} from './src/features/vinyl/VinylTonearm';
-import {useVinylHorizontalSwipe} from './src/features/vinyl/useVinylHorizontalSwipe';
+import {useVinylPlayerSwipe} from './src/features/vinyl/useVinylPlayerSwipe';
 import {useVinylRotation} from './src/features/vinyl/useVinylRotation';
 import {VinylProgressRing} from './src/features/vinyl/VinylProgressRing';
 function Harness(){const rotation=useVinylRotation(true);const [match,setMatch]=React.useState(0);
-const lyrics=useVinylHorizontalSwipe({active:true,identity:'song',axis:'both',canStart:()=>true,onSwipe:(d,axis)=>window.gestures.push(axis==='vertical'?(d>0?'next':'previous'):(d>0?'settings':'shelf'))});
-return <div className="vinyl-app"><main className="vinyl-player" data-render-active="true"><header className="vinyl-header"><h1>测试唱片</h1></header><div className="vinyl-stage" data-swipe-cover><div className="vinyl-record vinyl-spinning"><div ref={rotation} className="vinyl-record-surface"><span className="vinyl-record-label"><span className="vinyl-record-label-title">测试歌曲</span></span><i className="vinyl-record-spindle"/></div></div><VinylProgressRing active={true}/><VinylTonearm active={true}/><button className="vinyl-pivot-queue" onClick={()=>window.gestures.push('queue')}/></div><button className="vinyl-lyrics" data-swipe-cover {...lyrics} onClick={()=>{setMatch(match+1);window.gestures.push('match')}}><span className="vinyl-lyrics-content"><span>测试歌词</span></span></button></main></div>}
+const swipe=useVinylPlayerSwipe(true,'song',()=>window.gestures.push('shelf'),()=>window.gestures.push('settings'));
+return <div className="vinyl-app"><main className="vinyl-player" data-render-active="true" data-swipe-cover {...swipe.handlers}><header className="vinyl-header"><h1>测试唱片</h1></header><div className="vinyl-stage" data-swipe-cover><div className="vinyl-record vinyl-spinning"><div ref={rotation} className="vinyl-record-surface"><span className="vinyl-record-label"><span className="vinyl-record-label-title">测试歌曲</span></span><i className="vinyl-record-spindle"/></div></div><VinylProgressRing active={true}/><VinylTonearm active={true}/><button className="vinyl-pivot-queue" onClick={()=>window.gestures.push('queue')}/></div><button className="vinyl-lyrics" data-swipe-cover onClick={()=>{setMatch(match+1);window.gestures.push('match')}}><span className="vinyl-lyrics-content"><span>测试歌词</span></span></button></main></div>}
 window.gestures=[];createRoot(document.getElementById('root')).render(<Harness/>)
 `},
     bundle: true, write: false, jsx: 'automatic', platform: 'browser',
@@ -48,24 +48,28 @@ let state={current:{id:'song'},status:'paused',durationSeconds:180,progressSecon
     const swipe = async (selector,dx,dy,edge) => page.locator(selector).evaluate((el, [dx,dy,edge]) => {
       const b=el.getBoundingClientRect(),x=edge==='left'?b.left+7:edge==='right'?b.right-7:b.left+b.width/2-dx/2,y=b.top+b.height/2-dy/2
       const target=document.elementFromPoint(x,y)
+      if (!target) throw Error(JSON.stringify({selector:el.className,x,y,rect:{left:b.left,top:b.top,width:b.width,height:b.height},window:[innerWidth,innerHeight],transform:getComputedStyle(el).transform}))
       const mk=(px,py)=>({identifier:42,target,clientX:px,clientY:py})
       const fire=(type,px,py,ended=false)=>{const touch=mk(px,py);const e=new Event(type,{bubbles:true,cancelable:true,composed:true});Object.defineProperties(e,{touches:{value:ended?[]:[touch]},changedTouches:{value:[touch]},targetTouches:{value:ended?[]:[touch]}});return target.dispatchEvent(e)}
       fire('touchstart',x,y)
       const movePrevented=!fire('touchmove',x+dx/2,y+dy/2)
-      const preview=el.querySelector('.vinyl-lyrics-content')??el; const follow=el.style.getPropertyValue(Math.abs(dx)>Math.abs(dy)?'--vinyl-swipe-x':'--vinyl-swipe-y')
-      const matrix=new DOMMatrix(getComputedStyle(preview).transform);const motion=Math.abs(dx)>Math.abs(dy)?matrix.m41:matrix.m42
+      const root=el.closest('.vinyl-player')??el; const follow=root.style.getPropertyValue(Math.abs(dx)>Math.abs(dy)?'--vinyl-swipe-x':'--vinyl-swipe-y')
+      const a=new DOMMatrix(getComputedStyle(root.querySelector('.vinyl-header')).transform),b2=new DOMMatrix(getComputedStyle(root.querySelector('.vinyl-stage')).transform);const motion=Math.abs(dx)>Math.abs(dy)?a.m41:a.m42;const stageMotion=Math.abs(dx)>Math.abs(dy)?b2.m41:b2.m42
       const endPrevented=!fire('touchend',x+dx,y+dy,true)
-      return {movePrevented,endPrevented,follow,motion,target:target.className?.baseVal??target.className}
+      return {movePrevented,endPrevented,follow,motion,stageMotion,target:target.className?.baseVal??target.className}
     }, [dx,dy,edge])
     const lowerBox=await page.locator('.vinyl-lyrics').boundingBox()
     assert.ok(lowerBox.x <= 1 && lowerBox.width >= 391, JSON.stringify(lowerBox))
-    for(const [selector,dx,dy,edge] of [['.vinyl-lyrics',0,-90,'left'],['.vinyl-lyrics',0,90,'right'],['.vinyl-lyrics',90,0,'left'],['.vinyl-lyrics',-90,0,'right']]) {
+    for(const [selector,dx,dy,edge] of [['.vinyl-record',0,-90],['.vinyl-lyrics',0,90,'right'],['.vinyl-header',90,0,'left'],['.vinyl-lyrics',-90,0,'right']]) {
       const result = await swipe(selector,dx,dy,edge)
       assert.ok(result.movePrevented && result.endPrevented && result.follow, JSON.stringify(result))
       assert.equal(result.motion, (Math.abs(dx)>Math.abs(dy)?dx:dy)/2, JSON.stringify(result))
+      assert.equal(result.stageMotion,result.motion,JSON.stringify(result))
+      await page.waitForTimeout(180)
     }
-    await swipe('.vinyl-record',0,-90)
-    await swipe('.vinyl-record',90,0)
+    // Explicit controls retain ownership, even with a full-screen listener.
+    const excluded=await page.locator('.vinyl-arm-grip').evaluate(el=>{const e=new Event('touchstart',{bubbles:true,cancelable:true});const t={identifier:66,target:el,clientX:350,clientY:360};Object.defineProperties(e,{touches:{value:[t]},changedTouches:{value:[t]}});el.dispatchEvent(e);const m=new Event('touchmove',{bubbles:true,cancelable:true});Object.defineProperties(m,{touches:{value:[{...t,clientX:260}]},changedTouches:{value:[{...t,clientX:260}]}});return el.dispatchEvent(m)})
+    assert.equal(excluded,true)
     assert.deepEqual(await page.evaluate(()=>window.gestures), ['next','previous','shelf','settings'])
     const l=await page.locator('.vinyl-lyrics').boundingBox()
     await page.touchscreen.tap(l.x+l.width/2,l.y+l.height/2)

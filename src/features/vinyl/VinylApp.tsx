@@ -1,10 +1,10 @@
-import {useEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent} from 'react'
+import {useEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent, type RefObject} from 'react'
 import {useInfiniteQuery, useQuery, useQueryClient} from '@tanstack/react-query'
 import {Disc, Heart, Library, LoaderCircle, Pause, Play, Search, Settings, SkipBack, SkipForward, X} from '../../shared/icons'
 import {MobilePage} from '../../shared/MobilePage'
 import {VinylCover, sleeveText} from './VinylCover'
 import {VinylTonearm} from './VinylTonearm'
-import {useVinylHorizontalSwipe} from './useVinylHorizontalSwipe'
+import {useVinylPlayerSwipe} from './useVinylPlayerSwipe'
 import {useVinylRotation} from './useVinylRotation'
 import {TrackLyricsDialog} from '../lyrics/TrackLyricsDialog'
 import {QueueList} from '../player/QueueList'
@@ -95,28 +95,7 @@ function AlbumHeart({album, className = ''}: Readonly<{album: Collection; classN
   )
 }
 
-function VinylLyrics({track, active, onMatch, onShelf, onSettings}: Readonly<{track: Track | null; active: boolean; onMatch: () => void; onShelf: () => void; onSettings: () => void}>) {
-  const suppressTap = useRef(false)
-  const lyricSwipe = useVinylHorizontalSwipe<HTMLButtonElement>({
-    active,
-    identity: track?.id ?? '',
-    axis: 'both',
-    canStart: () => true,
-    onPress: () => { suppressTap.current = false },
-    onDrag: () => { suppressTap.current = true },
-    onSwipe: (direction, axis) => {
-      suppressTap.current = true
-      if (axis === 'horizontal') {
-        if (direction < 0) onShelf()
-        else onSettings()
-      } else {
-        const state = usePlayerStore.getState()
-        if (!track || state.current?.id !== track.id) return
-        if (direction > 0) void state.next()
-        else void state.previous()
-      }
-    }
-  })
+function VinylLyrics({track, active, onMatch, onShelf, suppressTap}: Readonly<{track: Track | null; active: boolean; onMatch: () => void; onShelf: () => void; suppressTap: RefObject<boolean>}>) {
   const client = useQueryClient()
   const result = useQuery({queryKey: accountQueryKey('vinyl-lyrics', track?.id), queryFn: () => getStoredLyrics(track!.id), enabled: !!track && inDesktopShell, retry: false})
   const saved = result.data
@@ -139,8 +118,7 @@ function VinylLyrics({track, active, onMatch, onShelf, onSettings}: Readonly<{tr
       type="button"
       className="vinyl-lyrics"
       data-swipe-cover
-      aria-label={track ? (lines.length ? '更换歌词' : '匹配歌词') : '下方区域，右滑唱片架，左滑设置'}
-      {...lyricSwipe}
+      aria-label={track ? (lines.length ? '更换歌词' : '匹配歌词') : '点击选唱片'}
       onClick={event => {
         if (suppressTap.current && event.detail !== 0) {
           suppressTap.current = false
@@ -175,9 +153,10 @@ function VinylPlayer({onShelf, onSettings, onMatch, active}: Readonly<{onShelf: 
   const playing = status === 'playing'
   const busy = status === 'resolving' || status === 'buffering'
   const recordRotation = useVinylRotation(active)
+  const playerSwipe = useVinylPlayerSwipe(active, track?.id, onShelf, onSettings)
   const recordText = track ? sleeveText((track.displayTitle || track.title).replace(/^\s*[\[【]P\s*\d{1,5}[\]】]\s*/i, ''), track.artist || track.source.uploaderName || '') : undefined
   return (
-    <main className="vinyl-player" data-render-active={active}>
+    <main className="vinyl-player" data-render-active={active} data-swipe-cover {...playerSwipe.handlers}>
       <header className="vinyl-header">
         <button type="button" className="vinyl-glass vinyl-icon vinyl-header-action" aria-label="唱片架" onClick={onShelf}>
           <Library size={23} strokeWidth={1.5} />
@@ -216,7 +195,7 @@ function VinylPlayer({onShelf, onSettings, onMatch, active}: Readonly<{onShelf: 
           </QueuePlaylistActions.Provider>
         </section>
       ) : (
-        <VinylLyrics track={track} active={active} onMatch={onMatch} onShelf={onShelf} onSettings={onSettings} />
+        <VinylLyrics track={track} active={active} onMatch={onMatch} onShelf={onShelf} suppressTap={playerSwipe.suppressTap} />
       )}
       {error && (
         <div className="vinyl-error">
