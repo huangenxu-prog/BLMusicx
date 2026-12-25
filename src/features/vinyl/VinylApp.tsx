@@ -4,6 +4,7 @@ import {Disc, Heart, Library, ListMusic, LoaderCircle, Pause, Play, Search, Sett
 import {MobilePage} from '../../shared/MobilePage'
 import {Artwork} from '../../shared/Artwork'
 import {QueueList} from '../player/QueueList'
+import {QueuePlaylistActions} from '../player/queuePresentation'
 import {PlaybackModeButton} from '../player/PlaybackModeButton'
 import {PlaybackProgressBar} from '../player/PlayerProgress'
 import {currentPlaybackSessionKey, playbackSessionKey} from '../player/playbackSession'
@@ -31,6 +32,7 @@ import {trackSubtitle} from '../../domain/sourceTitle'
 import type {BiliSearchItem} from '../../domain/bilibili'
 import type {Track} from '../../domain/track'
 import {vinylTitle} from './vinylTitle'
+import {useVinylChapterLyrics} from './useVinylChapterLyrics'
 import './vinyl.css'
 
 function subscribePageVisibility(change: () => void) {
@@ -148,7 +150,9 @@ function VinylLyrics({track, active}: Readonly<{track: Track | null; active: boo
   const client = useQueryClient()
   const result = useQuery({queryKey: accountQueryKey('vinyl-lyrics', track?.id), queryFn: () => getStoredLyrics(track!.id), enabled: !!track && inDesktopShell, retry: false})
   const saved = result.data
-  const lines = useMemo(() => (saved ? storedLyricLines(saved) : []), [saved])
+  const chapter = useVinylChapterLyrics(track, active)
+  const lines = useMemo(() => chapter.isChapter ? (chapter.song?.timed ? chapter.song.lines : []) : (saved ? storedLyricLines(saved) : []), [saved, chapter.isChapter, chapter.song])
+  const bias = chapter.isChapter ? 0 : saved?.biasMs || 0
   useEffect(() => {
     function refresh() {
       void client.invalidateQueries({queryKey: accountQueryKey('vinyl-lyrics', track?.id)})
@@ -157,10 +161,10 @@ function VinylLyrics({track, active}: Readonly<{track: Track | null; active: boo
     return () => window.removeEventListener('bilimusic-lyrics-updated', refresh)
   }, [client, track?.id])
   // Only the actual lyric index is reactive, not every fractional playback tick.
-  const index = useSyncExternalStore(active ? usePlayerStore.subscribe : noProgressSubscription, () => Math.max(0, lyricAt(lines, progressSnapshot() * 1000 - (saved?.biasMs || 0))))
+  const index = useSyncExternalStore(active ? usePlayerStore.subscribe : noProgressSubscription, () => Math.max(0, lyricAt(lines, progressSnapshot() * 1000 - bias)))
   return (
     <div className="vinyl-lyrics" aria-label="当前歌词">
-      <p>{lines[index]?.text || (track ? '暂无歌词' : '选一张喜欢的唱片')}</p>
+      <p>{lines[index]?.text || (chapter.matching ? '匹配当前曲目歌词…' : chapter.title || (track ? '暂无歌词' : '选一张喜欢的唱片'))}</p>
       <p>{lines[index + 1]?.text || '\u00a0'}</p>
     </div>
   )
@@ -189,7 +193,7 @@ function VinylPlayer({onShelf, onSettings, onQueue, selectedAlbum, active}: Read
       </header>
       <div className="vinyl-stage" aria-hidden="true">
         <div className={`vinyl-record ${playing ? 'vinyl-spinning' : ''}`}>
-          <Artwork src={album?.coverUrl || track?.coverUrl} className="vinyl-record-label" fallback={<Disc size={40} strokeWidth={1} />} />
+          <span className="vinyl-record-label" />
           <i className="vinyl-record-spindle" />
         </div>
         <VinylTonearm active={active} playing={playing} />
@@ -277,11 +281,11 @@ function ShelfRecord({item, current, onSelect, onRemove}: Readonly<{item: Collec
         consumed.current = false
       }}
     >
-      <Artwork src={item.coverUrl} className="vinyl-square-cover" />
-      <span className="vinyl-shelf-title" title={item.title}>
+      <span className="vinyl-shelf-mark" aria-hidden="true">
+        <Disc size={23} strokeWidth={1.25} />
         {current && <i className="vinyl-current-dot" />}
-        {vinylTitle(item.title)}
       </span>
+      <span className="vinyl-shelf-title" title={item.title}>{vinylTitle(item.title)}</span>
       <small>{item.uploaderName || '唱片'}</small>
     </button>
   )
@@ -516,7 +520,9 @@ export function VinylApp() {
       {page === 'settings' && <VinylSettings onClose={() => setPage(null)} />}
       {page === 'queue' && (
         <MobilePage title="播放队列" className="vinyl-page vinyl-queue" onBack={() => setPage(null)}>
-          <QueueList open visible sorting={false} locateHost={null} />
+          <QueuePlaylistActions.Provider value={false}>
+            <QueueList open visible sorting={false} locateHost={null} />
+          </QueuePlaylistActions.Provider>
         </MobilePage>
       )}
     </div>

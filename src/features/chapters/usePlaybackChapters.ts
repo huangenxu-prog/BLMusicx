@@ -23,7 +23,7 @@ function subscribeAccount(listener: () => void) {
 
 export const emptyChapters: readonly PlaybackChapter[] = []
 
-export function usePlaybackChapters(enabled: boolean) {
+export function usePlaybackChapters(enabled: boolean, autoAlign = true) {
   const client = useQueryClient()
   const current = usePlayerStore(state => state.current)
   const identity = usePlayerStore(() => logicalPlaybackIdentity())
@@ -95,7 +95,7 @@ export function usePlaybackChapters(enabled: boolean) {
     activeIndex,
     official: origin === 'official',
     duration,
-    enabled: Boolean(isTauri() && current && song?.timed && !subtitlesActive && !isPlaybackOffline(offline)),
+    enabled: Boolean(autoAlign && isTauri() && current && song?.timed && !subtitlesActive && !isPlaybackOffline(offline)),
     manualEnabled: false,
     biasOpen: false,
     isCurrent,

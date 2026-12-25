@@ -5,7 +5,7 @@ on:
       build_number:
         description: iOS build number
         type: number
-        default: 2
+        default: 3
   push:
     branches: [main]
     paths: ['.github/workflows/blmusicx-ios.yml']
@@ -16,11 +16,11 @@ concurrency:
   cancel-in-progress: false
 jobs:
   ios:
-    if: ${{ github.repository == 'huangenxu-prog/BLMusicx' && (github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Optimize BLMusicx visible-only player rendering and build') }}
+    if: ${{ github.repository == 'huangenxu-prog/BLMusicx' && (github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Build BLMusicx second draft record shelf and chapter lyrics') }}
     runs-on: macos-15
     timeout-minutes: 55
     env:
-      BILIMUSIC_BUILD_NUMBER: ${{ inputs.build_number || 2 }}
+      BILIMUSIC_BUILD_NUMBER: ${{ inputs.build_number || 3 }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -49,7 +49,7 @@ jobs:
           pnpm run build:plugin-sdk
           pnpm run build:plugin-ui
           pnpm run typecheck
-          pnpm run test:vitest tests/vinyl-title.test.ts tests/vinyl-app.test.tsx
+          pnpm run test:vitest tests/vinyl-title.test.ts tests/vinyl-app.test.tsx tests/vinyl-chapter-match.test.ts
       - run: pnpm run ios:init
       - name: Build unsigned real-device IPA
         run: pnpm run ios:build

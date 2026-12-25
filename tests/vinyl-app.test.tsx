@@ -47,7 +47,11 @@ vi.mock('../src/features/player/playerStore', () => ({
 vi.mock('../src/features/player/mediaSession', () => ({connectMediaSession: () => () => undefined}))
 vi.mock('../src/features/player/PlayerProgress', () => ({PlaybackProgressBar: ({position}: {position: number}) => <div>进度 {position}</div>}))
 vi.mock('../src/features/player/PlaybackModeButton', () => ({PlaybackModeButton: () => <button>播放模式</button>}))
-vi.mock('../src/features/player/QueueList', () => ({QueueList: () => <div>队列列表</div>}))
+vi.mock('../src/features/vinyl/useVinylChapterLyrics', () => ({useVinylChapterLyrics: () => ({isChapter:false,compilation:false,matching:false})}))
+vi.mock('../src/features/player/QueueList', async () => {
+  const {QueuePlaylistActions} = await import('../src/features/player/queuePresentation')
+  return {QueueList: () => <div>队列列表{React.useContext(QueuePlaylistActions) && <button>加入歌单…</button>}</div>}
+})
 vi.mock('../src/features/player/PlaybackError', () => ({PlaybackErrorText: () => null}))
 vi.mock('../src/features/account/AccountControl', () => ({AccountControl: () => <div>账号</div>}))
 vi.mock('../src/features/lyrics/PlaybackSettings', () => ({PlaybackSettings: () => <div>音质</div>}))
@@ -112,6 +116,9 @@ describe('BLMusicx personal shelf flow in the actual UI component (offline fixtu
     expect(screen.getByRole('dialog', {name: '设置'})).toBeTruthy()
     fireEvent.click(screen.getByRole('button', {name: '返回'}))
     expect(screen.queryByRole('dialog')).toBeNull()
+    fireEvent.click(screen.getByRole('button', {name:'播放队列'}))
+    expect(screen.getByText('队列列表')).toBeTruthy()
+    expect(screen.queryByText('加入歌单…')).toBeNull()
   })
   it('suspends hidden visual progress and resumes at the real current time without repainting artwork', async () => {
     fixture.state.current = fixture.song
@@ -121,6 +128,7 @@ describe('BLMusicx personal shelf flow in the actual UI component (offline fixtu
     const {container} = mount()
     await waitFor(() => expect(container.querySelector('.vinyl-player')?.getAttribute('data-render-active')).toBe('true'))
     await waitFor(() => expect((screen.getByRole('button', {name: '收入唱片架'}) as HTMLButtonElement).disabled).toBe(false))
+    expect(container.querySelector('.vinyl-record-label img, .vinyl-record-label.artwork')).toBeNull()
     const initialArtwork = fixture.artwork.mock.calls.length
     act(() => fixture.progress(3.25))
     expect(screen.getByText('进度 3.25')).toBeTruthy()
@@ -157,6 +165,8 @@ describe('BLMusicx personal shelf flow in the actual UI component (offline fixtu
     fireEvent.click(within(shelf).getByRole('button', {name: '清除搜索'}))
     const record = await within(shelf).findByRole('button', {name: fixture.album.title})
     expect(within(record).getByText('浅岛 · 精选集')).toBeTruthy()
+    expect(record.querySelector('.vinyl-square-cover, img')).toBeNull()
+    expect(record.querySelector('.vinyl-shelf-mark')).not.toBeNull()
     fireEvent.click(record)
     const second = within(shelf).getByRole('button', {name: /城市漫游/})
     fireEvent.click(second)

@@ -23,7 +23,7 @@ const generated = await mkdtemp(join(tmpdir(), 'bilimusic-ios-icons-'))
 try {
   const cli = createRequire(import.meta.url).resolve('@tauri-apps/cli/tauri.js')
   const source = fileURLToPath(new URL('../public/blmusicx-icon.svg', import.meta.url))
-  execFileSync(process.execPath, [cli, 'icon', source, '--ios-color', '#090b0e', '--output', generated], {stdio: 'inherit'})
+  execFileSync(process.execPath, [cli, 'icon', source, '--ios-color', '#F3EFE5', '--output', generated], {stdio: 'inherit'})
   await cp(join(generated, 'ios'), matches[0], {recursive: true})
 } finally {
   await rm(generated, {recursive: true, force: true})

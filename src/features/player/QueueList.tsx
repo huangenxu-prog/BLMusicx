@@ -6,7 +6,7 @@ import {LocateCurrentButton} from '../../shared/LocateCurrentButton'
 import {trackSubtitle, hasSeriesHeading, knownArtist, withoutSeriesPrefix} from '../../domain/sourceTitle'
 import {useQueryClient} from '@tanstack/react-query'
 import {hydrateSourceTitles} from './sourceTitles'
-import {useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react'
+import {useContext, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react'
 import {ChevronDown, GripVertical, ListMusic, Play, ArrowDown, ArrowUp, Trash2} from '../../shared/icons'
 import type {Track} from '../../domain/track'
 import {isMobile} from '../../services/platform'
@@ -20,6 +20,7 @@ import {chooseTrackPlaylist} from '../library/trackActionStore'
 import {presentQueue} from './queueGroups'
 import {prepareSeasonQueueEntry, usePlayerStore} from './playerStore'
 import {useQueueDrag} from './useQueueDrag'
+import {QueuePlaylistActions} from './queuePresentation'
 
 type QueueViewMemory = {scroll?: number; expanded: Record<string, boolean>}
 type StartDrag = ReturnType<typeof useQueueDrag>['start']
@@ -210,6 +211,7 @@ function QueueActions({
   readonly canDown: boolean
   readonly startDrag?: StartDrag
 }) {
+  const allowPlaylistActions = useContext(QueuePlaylistActions)
   const [confirmRemove, setConfirmRemove] = useState(false)
   const move = (direction: -1 | 1) => {
     const state = usePlayerStore.getState()
@@ -249,7 +251,7 @@ function QueueActions({
               <Play size={16} />
               播放
             </button>
-            <button
+            {allowPlaylistActions && <button
               onClick={() => {
                 close()
                 chooseTrackPlaylist(tracks)
@@ -257,7 +259,7 @@ function QueueActions({
             >
               <ListMusic size={16} />
               加入歌单…
-            </button>
+            </button>}
             <button
               disabled={!canUp}
               onClick={() => {

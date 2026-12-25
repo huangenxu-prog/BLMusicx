@@ -1,6 +1,6 @@
 import {ReplacementDialog} from '../library/ReplacementDialog'
 import {useOfflinePlayback} from './offlinePlayback'
-import {useState, useMemo, useRef, useCallback, type RefObject} from 'react'
+import {useContext, useState, useMemo, useRef, useCallback, type RefObject} from 'react'
 import {createPortal} from 'react-dom'
 import type {EntryQueue} from '../../domain/playbackQueue'
 import {entryPlayer} from './playerStore'
@@ -14,10 +14,12 @@ import {PlayingMark} from '../../shared/PlayingMark'
 import {formatTrackDuration} from '../../shared/time'
 import {isMobile} from '../../services/platform'
 import {chooseTrackPlaylist} from '../library/trackActionStore'
+import {QueuePlaylistActions} from './queuePresentation'
 import './entry-list.css'
 
 type Props = {queue: EntryQueue; sorting?: boolean; locateHost?: HTMLElement | null; compact?: boolean; list?: RefObject<HTMLDivElement | null>}
 export function EntryList({queue, sorting, locateHost, compact, list}: Readonly<Props>) {
+  const allowPlaylistActions = useContext(QueuePlaylistActions)
   const fallback = useRef<HTMLDivElement>(null)
   const container = list ?? fallback
   const rows = useMemo(() => visibleRows(queue), [queue])
@@ -102,7 +104,7 @@ export function EntryList({queue, sorting, locateHost, compact, list}: Readonly<
                             更换视频
                           </button>
                         )}
-                        {row.track && (
+                        {allowPlaylistActions && row.track && (
                           <button
                             type="button"
                             onClick={() => {
