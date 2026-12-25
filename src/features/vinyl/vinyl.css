@@ -39,9 +39,9 @@
 .vinyl-song-text h2 {margin:0 0 5px;font-size:clamp(22px,6vw,31px);font-weight:620;line-height:1.24;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .vinyl-song-text p {margin:0;color:var(--muted);font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .vinyl-heart[aria-pressed=true] {color:var(--cyan);}
-.vinyl-lyrics {min-width:0;min-height:52px;flex:none;}
-.vinyl-lyrics p {margin:0 0 6px;font-size:16px;font-weight:450;line-height:1.4;color:#e8d7bf;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-.vinyl-lyrics p+p {font-size:14px;color:var(--muted);}
+.vinyl-lyrics {min-width:0;min-height:52px;flex:none;text-align:left;padding:0;border:0;background:none;cursor:pointer;}
+.vinyl-lyrics span {display:block;margin:0 0 6px;font-size:16px;font-weight:450;line-height:1.4;color:#e8d7bf;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.vinyl-lyrics span+span {font-size:14px;color:var(--muted);}
 .vinyl-progress {flex:none;}
 .vinyl-progress .progress {display:grid;grid-template-columns:1fr 1fr;column-gap:10px;row-gap:5px;align-items:center;grid-template-rows:auto auto;}
 .vinyl-progress .progress>small {font-variant-numeric:tabular-nums;font-size:11px;color:var(--muted);grid-row:2;}
@@ -64,17 +64,20 @@
 .vinyl-search-form input::-webkit-search-cancel-button {display:none;}
 .vinyl-search-form input::placeholder {color:var(--muted);}
 .vinyl-search-form .vinyl-icon {color:var(--muted);}
-.vinyl-shelf-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:stretch;}
-.vinyl-shelf-record {box-sizing:border-box;padding:15px 14px 14px;display:flex;flex-direction:column;align-items:stretch;gap:9px;min-width:0;min-height:132px;text-align:left;border:1px solid #ffffff13;border-radius:9px;background:linear-gradient(145deg,#1c2025,#121519);touch-action:pan-y;user-select:none;-webkit-user-select:none;}
-.vinyl-shelf-mark {display:flex;align-items:center;justify-content:space-between;color:var(--cyan);min-height:23px;}
-.vinyl-shelf-title {display:block;line-height:1.42;font-size:16px;font-weight:520;white-space:normal;overflow-wrap:anywhere;}
+.vinyl-shelf-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 14px;align-items:start;}
+.vinyl-shelf-record {box-sizing:border-box;padding:0;display:flex;flex-direction:column;align-items:stretch;gap:7px;min-width:0;text-align:left;border:0;background:none;touch-action:pan-y;user-select:none;-webkit-user-select:none;}
+.vinyl-designed-cover {display:block;position:relative;overflow:hidden;border-radius:5px;box-shadow:0 4px 12px #0005;aspect-ratio:1;isolation:isolate;}
+.vinyl-designed-cover svg {display:block;width:100%;height:100%;}
+.vinyl-shelf-cover {width:100%;}
+.vinyl-cover-playing {position:absolute;right:8px;top:8px;display:grid;place-items:center;width:19px;height:19px;background:#111b;border-radius:50%;}
+.vinyl-cover-playing i {display:block;width:7px;height:7px;border-radius:50%;background:#f0c58a;}
+.vinyl-shelf-title {display:block;line-height:1.42;font-size:14px;font-weight:530;white-space:normal;overflow-wrap:anywhere;}
 .vinyl-shelf-record small {display:block;margin-top:auto;color:var(--muted);font-size:12px;line-height:1.4;white-space:normal;overflow-wrap:anywhere;}
 .vinyl-result-main small {display:block;color:var(--muted);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-.vinyl-current-dot {display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--cyan);margin:0 5px 2px 0;}
 .vinyl-search-result {min-width:0;display:flex;gap:8px;align-items:center;padding:13px 0;border-bottom:1px solid var(--line);}
 .vinyl-result-main {display:flex;flex:1;min-width:0;min-height:70px;gap:13px;align-items:center;background:none;border:0;text-align:left;padding:0;}
-.vinyl-result-cover.artwork {height:72px;width:72px;flex:none;border-radius:5px;overflow:hidden;box-shadow:0 5px 10px #0006;}
-.vinyl-result-main>span:not(.artwork) {min-width:0;flex:1;display:block;}
+.vinyl-result-cover {height:72px;width:72px;flex:none;border-radius:5px;overflow:hidden;box-shadow:0 5px 10px #0006;}
+.vinyl-result-main>span:not(.vinyl-designed-cover) {min-width:0;flex:1;display:block;}
 .vinyl-result-main strong {font-weight:520;line-height:1.35;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere;margin-bottom:8px;}
 .vinyl-load-more,.vinyl-back-inline {background:none;border:0;color:var(--cyan)!important;display:block;padding:14px 0;}
 .vinyl-empty {text-align:center;padding:60px 0;color:var(--muted);grid-column:1/-1;}
@@ -83,9 +86,9 @@
 .vinyl-empty small {color:var(--muted);}
 .vinyl-error {color:#e9a099;font-size:12px;overflow-wrap:anywhere;}
 .vinyl-album-heading {display:flex;gap:15px;align-items:center;margin-bottom:18px;min-width:0;}
-.vinyl-album-cover.artwork {width:84px;height:84px;flex:none;border-radius:5px;}
+.vinyl-album-cover {width:84px;height:84px;flex:none;border-radius:5px;}
 .vinyl-album-heading>div {flex:1;min-width:0;}
-.vinyl-album-heading h2 {font-size:17px;font-weight:590;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;margin:0 0 6px;}
+.vinyl-album-heading h2 {font-size:17px;font-weight:590;white-space:normal;overflow-wrap:anywhere;margin:0 0 6px;}
 .vinyl-album-heading small {color:var(--muted);}
 .vinyl-track-list>button {width:100%;display:grid;grid-template-columns:24px 1fr 43px 18px;gap:9px;align-items:center;text-align:left;min-height:54px;padding:8px 0;background:none;border:0;border-bottom:1px solid var(--line);}
 .vinyl-track-list>button>strong {font-weight:450;text-overflow:ellipsis;overflow:hidden;white-space:nowrap;min-width:0;}
@@ -96,7 +99,7 @@
 .vinyl-settings-about {font-size:12px;color:var(--muted);text-align:center;}
 .vinyl-queue .mobile-page-content {display:flex;flex-direction:column;}
 .vinyl-queue .queue-list {max-height:none;flex:1;}
-@media (max-height:700px) {.vinyl-player{gap:8px;padding-inline:22px;}.vinyl-stage{width:min(100%,39vh,438px);}.vinyl-lyrics{min-height:42px;}.vinyl-lyrics p{font-size:14px;}.vinyl-transport{grid-template-columns:1fr 72px 1fr;}}
+@media (max-height:700px) {.vinyl-player{gap:8px;padding-inline:22px;}.vinyl-stage{width:min(100%,39vh,438px);}.vinyl-lyrics{min-height:42px;}.vinyl-lyrics span{font-size:14px;}.vinyl-transport{grid-template-columns:1fr 72px 1fr;}}
 @media (prefers-reduced-motion:reduce) {.vinyl-record,.vinyl-loading{animation:none;}.vinyl-arm-motion{transition:none;}}
 
 /* A fully covered or background player must not animate or continuously repaint. */

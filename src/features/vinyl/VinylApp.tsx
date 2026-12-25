@@ -2,7 +2,8 @@ import {useEffect, useMemo, useRef, useState, useSyncExternalStore, type Pointer
 import {useInfiniteQuery, useQuery, useQueryClient} from '@tanstack/react-query'
 import {Disc, Heart, Library, ListMusic, LoaderCircle, Pause, Play, Search, Settings, SkipBack, SkipForward, X} from '../../shared/icons'
 import {MobilePage} from '../../shared/MobilePage'
-import {Artwork} from '../../shared/Artwork'
+import {VinylCover} from './VinylCover'
+import {TrackLyricsDialog} from '../lyrics/TrackLyricsDialog'
 import {QueueList} from '../player/QueueList'
 import {QueuePlaylistActions} from '../player/queuePresentation'
 import {PlaybackModeButton} from '../player/PlaybackModeButton'
@@ -146,13 +147,15 @@ function VinylProgress({active}: Readonly<{active: boolean}>) {
   return <PlaybackProgressBar position={position} duration={duration} trackId={id} sessionKey={sessionKey} getSessionKey={currentPlaybackSessionKey} onSeek={seconds => usePlayerStore.getState().seek(seconds)} />
 }
 
-function VinylLyrics({track, active}: Readonly<{track: Track | null; active: boolean}>) {
+function VinylLyrics({track, active, onMatch}: Readonly<{track: Track | null; active: boolean; onMatch: () => void}>) {
   const client = useQueryClient()
   const result = useQuery({queryKey: accountQueryKey('vinyl-lyrics', track?.id), queryFn: () => getStoredLyrics(track!.id), enabled: !!track && inDesktopShell, retry: false})
   const saved = result.data
-  const chapter = useVinylChapterLyrics(track, active)
-  const lines = useMemo(() => chapter.isChapter ? (chapter.song?.timed ? chapter.song.lines : []) : (saved ? storedLyricLines(saved) : []), [saved, chapter.isChapter, chapter.song])
-  const bias = chapter.isChapter ? 0 : saved?.biasMs || 0
+  const manualWholeTrack = Boolean(saved?.selectedManually && saved.rawText)
+  const chapter = useVinylChapterLyrics(track, active && !manualWholeTrack)
+  const useChapter = chapter.isChapter && !manualWholeTrack
+  const lines = useMemo(() => (useChapter ? (chapter.song?.timed ? chapter.song.lines : []) : saved ? storedLyricLines(saved) : []), [saved, useChapter, chapter.song])
+  const bias = useChapter ? 0 : saved?.biasMs || 0
   useEffect(() => {
     function refresh() {
       void client.invalidateQueries({queryKey: accountQueryKey('vinyl-lyrics', track?.id)})
@@ -163,14 +166,14 @@ function VinylLyrics({track, active}: Readonly<{track: Track | null; active: boo
   // Only the actual lyric index is reactive, not every fractional playback tick.
   const index = useSyncExternalStore(active ? usePlayerStore.subscribe : noProgressSubscription, () => Math.max(0, lyricAt(lines, progressSnapshot() * 1000 - bias)))
   return (
-    <div className="vinyl-lyrics" aria-label="当前歌词">
-      <p>{lines[index]?.text || (chapter.matching ? '匹配当前曲目歌词…' : chapter.title || (track ? '暂无歌词' : '选一张喜欢的唱片'))}</p>
-      <p>{lines[index + 1]?.text || '\u00a0'}</p>
-    </div>
+    <button type="button" className="vinyl-lyrics" aria-label={lines.length ? '更换歌词' : '匹配歌词'} disabled={!track} onClick={onMatch}>
+      <span>{lines[index]?.text || (chapter.matching ? '匹配当前曲目歌词…' : chapter.title || (track ? '暂无歌词 · 点击匹配' : '选一张喜欢的唱片'))}</span>
+      <span>{lines[index + 1]?.text || '\u00a0'}</span>
+    </button>
   )
 }
 
-function VinylPlayer({onShelf, onSettings, onQueue, selectedAlbum, active}: Readonly<{onShelf: () => void; onSettings: () => void; onQueue: () => void; selectedAlbum?: Collection; active: boolean}>) {
+function VinylPlayer({onShelf, onSettings, onQueue, onMatch, selectedAlbum, active}: Readonly<{onShelf: () => void; onSettings: () => void; onQueue: () => void; onMatch: () => void; selectedAlbum?: Collection; active: boolean}>) {
   const track = usePlayerStore(s => s.current)
   const status = usePlayerStore(s => s.status)
   const error = usePlayerStore(s => s.error)
@@ -205,7 +208,7 @@ function VinylPlayer({onShelf, onSettings, onQueue, selectedAlbum, active}: Read
         </div>
         {album && <AlbumHeart key={album.bvid} album={album} />}
       </div>
-      <VinylLyrics track={track} active={active} />
+      <VinylLyrics track={track} active={active} onMatch={onMatch} />
       {error && (
         <div className="vinyl-error">
           <PlaybackErrorText issue={error} />
@@ -281,11 +284,10 @@ function ShelfRecord({item, current, onSelect, onRemove}: Readonly<{item: Collec
         consumed.current = false
       }}
     >
-      <span className="vinyl-shelf-mark" aria-hidden="true">
-        <Disc size={23} strokeWidth={1.25} />
-        {current && <i className="vinyl-current-dot" />}
+      <VinylCover id={item.bvid} current={current} className="vinyl-shelf-cover" />
+      <span className="vinyl-shelf-title" title={item.title}>
+        {vinylTitle(item.title)}
       </span>
-      <span className="vinyl-shelf-title" title={item.title}>{vinylTitle(item.title)}</span>
       <small>{item.uploaderName || '唱片'}</small>
     </button>
   )
@@ -309,7 +311,7 @@ function AlbumTracks({album, onBack, onPlay, records}: Readonly<{album: Collecti
         ‹ 返回唱片架
       </button>
       <div className="vinyl-album-heading">
-        <Artwork src={catalog.detail?.coverUrl || album.coverUrl} className="vinyl-album-cover" />
+        <VinylCover id={album.bvid} className="vinyl-album-cover" />
         <div>
           <h2>{vinylTitle(catalog.detail?.title || album.title)}</h2>
           <small>
@@ -416,7 +418,7 @@ function VinylShelf({onClose, onPlay}: Readonly<{onClose: () => void; onPlay: (a
                   return (
                     <div key={item.bvid} className="vinyl-search-result">
                       <button type="button" onClick={() => setSelected(album)} className="vinyl-result-main">
-                        <Artwork src={album.coverUrl} className="vinyl-result-cover" />
+                        <VinylCover id={album.bvid} className="vinyl-result-cover" />
                         <span>
                           <strong title={album.title}>{vinylTitle(album.title)}</strong>
                           <small>
@@ -495,7 +497,10 @@ function VinylSettings({onClose}: Readonly<{onClose: () => void}>) {
  * account boundaries keep ownership; this is strictly the presentation layer. */
 export function VinylApp() {
   const epoch = useSyncExternalStore(subscribeAccount, accountEpoch, accountEpoch)
-  const [page, setPage] = useState<'shelf' | 'settings' | 'queue' | null>(null)
+  const [page, setPage] = useState<'shelf' | 'settings' | 'queue' | 'lyrics' | null>(null)
+  const lyricTrack = usePlayerStore(s => s.current)
+  const [matchingTrack, setMatchingTrack] = useState<Track>()
+  const client = useQueryClient()
   const [selectedAlbum, setSelectedAlbum] = useState<Collection>()
   const foreground = useSyncExternalStore(subscribePageVisibility, pageVisible, pageVisible)
   useEffect(() => {
@@ -503,10 +508,28 @@ export function VinylApp() {
     document.getElementById('app-bootstrap')?.remove()
   }, [])
   useEffect(connectMediaSession, [])
+  useEffect(() => {
+    if (page === 'lyrics' && (!matchingTrack || lyricTrack?.id !== matchingTrack.id)) {
+      setPage(null)
+      setMatchingTrack(undefined)
+    }
+  }, [page, matchingTrack, lyricTrack?.id])
   useVisibilityRules()
   return (
     <div className="vinyl-app">
-      <VinylPlayer active={foreground && page === null} selectedAlbum={selectedAlbum} onShelf={() => setPage('shelf')} onSettings={() => setPage('settings')} onQueue={() => setPage('queue')} />
+      <VinylPlayer
+        active={foreground && page === null}
+        selectedAlbum={selectedAlbum}
+        onShelf={() => setPage('shelf')}
+        onSettings={() => setPage('settings')}
+        onQueue={() => setPage('queue')}
+        onMatch={() => {
+          if (lyricTrack) {
+            setMatchingTrack(lyricTrack)
+            setPage('lyrics')
+          }
+        }}
+      />
       {page === 'shelf' && (
         <VinylShelf
           key={epoch}
@@ -514,6 +537,20 @@ export function VinylApp() {
           onPlay={album => {
             setSelectedAlbum(album)
             setPage(null)
+          }}
+        />
+      )}
+      {page === 'lyrics' && matchingTrack && lyricTrack?.id === matchingTrack.id && (
+        <TrackLyricsDialog
+          key={`${epoch}:${matchingTrack.id}`}
+          track={matchingTrack}
+          onClose={() => {
+            setPage(null)
+            setMatchingTrack(undefined)
+          }}
+          onSaved={value => {
+            client.setQueryData(accountQueryKey('vinyl-lyrics', matchingTrack.id), value)
+            void client.invalidateQueries({queryKey: accountQueryKey('vinyl-lyrics', matchingTrack.id)})
           }}
         />
       )}

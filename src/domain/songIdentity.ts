@@ -171,6 +171,7 @@ const trimEdges = (text: string) => {
 const numberedTitle = (text: string) =>
   text
     .normalize('NFKC')
+    .replace(/^\s*[\[【]P\s*\d{1,5}[\]】]\s*/i, '')
     .replace(/^\s*(?:P\s*|)\d+\s*[.、)]\s*/i, '')
     .trim()
 // Only remove presentation labels. Brackets can also contain the actual song name.
@@ -422,7 +423,18 @@ export function assessSongRecognition(track: SongQueryInput): RecognitionAssessm
   const {detectedArtists, isCompilationTrap} = graph
   if (isCompilationTrap) return {...assessment(title, artist, 'low', true), detectedArtists}
   const compatibleArtist = !artist || songTextIdentity(matchLexiconArtist(artist) || artist) === songTextIdentity(graph.via ? graph.artist : '')
-  if (!graph.via || !compatibleArtist || hasCustomEdition(title)) return {...recognizeStructure(title, artist), detectedArtists}
+  if (!graph.via || !compatibleArtist || hasCustomEdition(title)) {
+    const result = recognizeStructure(title, artist)
+    // Bilibili's explicit [P001] Artist - Song form uses the artist first.
+    // Prefer that direction only when the generic matcher is ambiguous;
+    // retain the reverse query and all stronger metadata/lexicon evidence.
+    const partPair = /^\s*[\[【]P\s*\d{1,5}[\]】]/i.test(decodeSongText(track.title)) && !artist && result.confidence === 'low' ? dashPair.exec(title) : null
+    if (partPair && result.queries.length > 1) {
+      const preferred = result.queries.findIndex(query => songTextIdentity(query.artist) === songTextIdentity(partPair[1]))
+      if (preferred > 0) result.queries.unshift(...result.queries.splice(preferred, 1))
+    }
+    return {...result, detectedArtists}
+  }
   const caption = stripListeningPrefix(title).replace(listeningSceneSuffix, '')
   const result = assessment(graph.title + versionSuffix(caption, graph.title), artist || graph.artist, artist ? 'high' : graph.confidence)
   if (graph.via === 'kg-pair' && !artist) addPairAlternative(result, caption, graph.title, graph.artist)
