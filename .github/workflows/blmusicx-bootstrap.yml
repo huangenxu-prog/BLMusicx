@@ -1,0 +1,105 @@
+name: BLMusicx personal iOS bootstrap
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/blmusicx-bootstrap.yml']
+permissions:
+  contents: read
+concurrency:
+  group: blmusicx-personal-bootstrap
+  cancel-in-progress: false
+jobs:
+  import-source:
+    if: ${{ github.repository == 'huangenxu-prog/BLMusicx' && github.event.head_commit.message == 'Bootstrap approved BLMusicx source' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    outputs:
+      source_sha: ${{ steps.import.outputs.source_sha }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Import the approved MIT source and exact personal patch
+        id: import
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = "bc96ead0366e601f6c860c24c56db1a7fda2adf4"
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA"
+          patch="$RUNNER_TEMP/BLMusicx.patch"
+          cp bootstrap/BLMusicx.patch "$patch"
+          echo "50fb64df2bfd051cf533f3b72207d4974fef36735eeedbd3366be375fe9d4cf6  $patch" | sha256sum -c -
+          upstream="cdeb3372846d40f776e4d6072f35d097fb1569d5"
+          git fetch --depth=1 --no-tags https://github.com/licpp/BiliMusic-Desktop.git "$upstream"
+          test "$(git rev-parse FETCH_HEAD)" = "$upstream"
+          source_dir=$(mktemp -d)
+          git archive "$upstream" | tar -xf - -C "$source_dir"
+          # Preserve upstream CI definitions as documentation, not active jobs.
+          mkdir -p "$source_dir/docs/upstream-workflows"
+          mv "$source_dir"/.github/workflows/* "$source_dir/docs/upstream-workflows/"
+          rmdir "$source_dir/.github/workflows"
+          cp -a "$source_dir"/. .
+          git add -A -f
+          git apply --check --index "$patch"
+          git apply --index "$patch"
+          git rm bootstrap/BLMusicx.patch
+          test -f LICENSE
+          test -f THIRD_PARTY_NOTICES.md
+          test -f docs/BLMUSICX.md
+          git config user.name "BLMusicx bootstrap"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git commit -m "Import BiliMusic 0.6.4 and implement BLMusicx personal vinyl player"
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA"
+          git push origin HEAD:refs/heads/main
+          echo "source_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+  build-ios:
+    needs: import-source
+    runs-on: macos-15
+    timeout-minutes: 55
+    env:
+      BILIMUSIC_BUILD_NUMBER: '1'
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.import-source.outputs.source_sha }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.25.1
+          run_install: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          key: blmusicx-ios-device
+          cache-on-failure: true
+      - run: xcodebuild -version
+      - run: brew install xcodegen libimobiledevice
+      - run: pnpm install --frozen-lockfile
+      - name: Focused personal interface validation
+        run: |
+          pnpm run build:plugin-sdk
+          pnpm run build:plugin-ui
+          pnpm run typecheck
+          pnpm run test:vitest tests/vinyl-title.test.ts tests/vinyl-app.test.tsx
+      - run: pnpm run ios:init
+      - name: Build unsigned real-device IPA
+        run: pnpm run ios:build
+      - run: node scripts/verify-frontend-build.mjs dist standard safari13 ios
+      - run: node scripts/ios-verify-acl.mjs
+      - uses: actions/upload-artifact@v6
+        with:
+          name: BLMusicx-iOS-arm64-unsigned
+          path: |
+            src-tauri/target/ios-unsigned/*
+            dist/frontend-build.json
+          if-no-files-found: error
