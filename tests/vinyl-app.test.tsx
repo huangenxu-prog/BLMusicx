@@ -139,7 +139,7 @@ function mount() {
 describe('BLMusicx personal shelf flow in the actual UI component (offline fixture)', () => {
   it('starts at the player and exposes only shelf and settings navigation', async () => {
     mount()
-    expect(screen.getByText('正在播放')).toBeTruthy()
+    expect(screen.getByRole('heading', {name: '未播放'})).toBeTruthy()
     expect(screen.queryByRole('dialog')).toBeNull()
     fireEvent.click(screen.getByRole('button', {name: '设置'}))
     expect(screen.getByRole('dialog', {name: '设置'})).toBeTruthy()
@@ -161,7 +161,8 @@ describe('BLMusicx personal shelf flow in the actual UI component (offline fixtu
     const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false)
     const {container} = mount()
     await waitFor(() => expect(container.querySelector('.vinyl-player')?.getAttribute('data-render-active')).toBe('true'))
-    await waitFor(() => expect((screen.getByRole('button', {name: '收入唱片架'}) as HTMLButtonElement).disabled).toBe(false))
+    expect(screen.queryByRole('button', {name: '收入唱片架'})).toBeNull()
+    expect(screen.queryByRole('button', {name: '移出唱片架'})).toBeNull()
     expect(container.querySelector('.vinyl-record-label img, .vinyl-record-label.artwork')).toBeNull()
     expect(container.querySelector('.vinyl-record.vinyl-spinning .vinyl-record-label-title')?.textContent).toBe('夜色微光')
     expect(container.querySelector('.vinyl-record-label-creator')?.textContent).toBe('浅岛')
@@ -255,7 +256,9 @@ describe('BLMusicx personal shelf flow in the actual UI component (offline fixtu
   it('record swipe changes only tracks; vertical motion, short drags and queue access stay independent', () => {
     const {container} = armSetup('playing', 100)
     expect(container.querySelector('.vinyl-transport-accessible')).not.toBeNull()
-    expect(within(container.querySelector('.vinyl-main-meta')!).getByRole('button', {name: '播放模式'})).toBeTruthy()
+    expect(container.querySelector('.vinyl-main-meta')).toBeNull()
+    expect(screen.getByRole('heading', {name: '夜色微光'})).toBeTruthy()
+    expect(screen.queryByRole('button', {name: '播放模式'})).toBeNull()
     expect(container.querySelector('.vinyl-footer')).toBeNull()
     const record = container.querySelector('.vinyl-record')!
     pointerEvent(record, 'pointerdown', 240, 200)
@@ -280,11 +283,13 @@ describe('BLMusicx personal shelf flow in the actual UI component (offline fixtu
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(container.querySelector('.vinyl-player')?.getAttribute('data-render-active')).toBe('true')
     expect(container.querySelector('.vinyl-lyrics')).toBeNull()
+    expect(within(screen.getByRole('region', {name: '播放队列'})).getByRole('button', {name: '播放模式'})).toBeTruthy()
     act(() => fixture.progress(101))
     expect(container.querySelector('.vinyl-progress-ring')?.getAttribute('data-progress-seconds')).toBe('101')
     fireEvent.click(screen.getByRole('button', {name: '显示歌词'}))
     expect(container.querySelector('.vinyl-lyrics')).not.toBeNull()
     expect(screen.queryByRole('region', {name: '播放队列'})).toBeNull()
+    expect(screen.queryByRole('button', {name: '播放模式'})).toBeNull()
   })
   it('uses the fixed record circumference as a separate seek surface and only commits on release', () => {
     const {container} = armSetup('playing', 50)

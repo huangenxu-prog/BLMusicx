@@ -16,9 +16,12 @@
 }
 .vinyl-app {width:100%;height:var(--visible-height,var(--app-viewport-height,100dvh));overflow:hidden;}
 .vinyl-player {box-sizing:border-box;max-width:580px;margin:0 auto;height:100%;padding:calc(var(--safe-area-top,0px) + 6px) max(26px,var(--safe-area-right,0px)) calc(var(--safe-area-bottom,0px) + 8px) max(26px,var(--safe-area-left,0px));display:flex;flex-direction:column;gap:clamp(9px,1.6vh,18px);justify-content:space-between;overflow:auto;scrollbar-width:none;}
-.vinyl-header {display:grid;grid-template-columns:44px 1fr 44px;align-items:center;flex:none;min-height:46px;}
+.vinyl-header {position:relative;display:grid;grid-template-columns:minmax(0,1fr);align-items:center;flex:none;min-height:46px;}
+.vinyl-header-action {position:absolute;top:50%;transform:translateY(-50%);z-index:2;}
+.vinyl-header-action:first-child {left:0;}
+.vinyl-header-action:last-child {right:0;}
 .vinyl-header-action:not(:focus-visible) {clip-path:inset(50%);pointer-events:none;}
-.vinyl-header h1 {grid-column:2;font-size:16px;font-weight:480;text-align:center;margin:0;letter-spacing:.12em;}
+.vinyl-header h1 {min-width:0;grid-column:1;font-size:clamp(20px,5.6vw,24px);font-weight:620;text-align:center;margin:0;line-height:1.28;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .vinyl-app button,.vinyl-page button,.vinyl-page input {font:inherit;}
 .vinyl-app button,.vinyl-page button {color:var(--ink);-webkit-tap-highlight-color:transparent;}
 .vinyl-icon {border:0;background:transparent;display:inline-grid;place-items:center;width:44px;height:44px;min-width:44px;flex:none;cursor:pointer;padding:0;color:var(--ink);}
@@ -45,10 +48,6 @@
 .vinyl-arm-motion[data-dragging="true"] .vinyl-pivot-queue {position:absolute;left:81%;top:1.25%;width:14%;aspect-ratio:1;border:0;padding:0;background:transparent;border-radius:50%;cursor:pointer;touch-action:manipulation;}
 .vinyl-pivot-queue:focus-visible {outline:2px solid var(--cyan);outline-offset:2px;}
 .vinyl-arm-grip {cursor:grabbing;}
-.vinyl-main-meta {display:flex;align-items:center;gap:10px;min-width:0;flex:none;margin-top:clamp(0px,1vh,10px);}
-.vinyl-song-text {flex:1;min-width:0;}
-.vinyl-song-text h2 {margin:0 0 5px;font-size:clamp(22px,6vw,31px);font-weight:620;line-height:1.24;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-.vinyl-song-text p {margin:0;color:var(--muted);font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .vinyl-heart[aria-pressed=true] {color:var(--cyan);}
 .vinyl-lyrics {touch-action:pan-y;min-width:0;min-height:0;flex:1;display:flex;flex-direction:column;justify-content:center;gap:clamp(7px,1.5vh,16px);text-align:center;padding:8px 0 12px;border:0;background:none;cursor:pointer;overflow:hidden;}
 .vinyl-lyrics span {display:block;font-size:clamp(17px,5vw,21px);font-weight:450;line-height:1.4;max-height:2.9em;overflow:hidden;overflow-wrap:anywhere;}
@@ -62,8 +61,8 @@
 .vinyl-play {width:clamp(70px,10vh,90px);aspect-ratio:1;display:grid;place-items:center;color:#f7f4ed!important;background:linear-gradient(140deg,#bdbdbd 0%,#54575a 34%,#272a2d 66%,#c3a47a 100%);box-shadow:inset 0 0 1px 1px #f2e7d459,0 8px 20px #0009;border:1px solid #fff4;padding:0;cursor:pointer;}
 .vinyl-play svg {filter:drop-shadow(0 1px 3px #0005);}
 .vinyl-loading {animation:vinyl-rotate 1.2s linear infinite;}
-.vinyl-main-meta .playback-mode {display:grid;place-items:center;width:44px;height:44px;flex:none;border:0;background:none;color:var(--muted);padding:0;}
-.vinyl-main-meta .playback-mode svg {width:24px;height:24px;}
+.vinyl-inline-queue-heading .playback-mode {display:grid;place-items:center;width:44px;height:44px;flex:none;border:0;background:none;color:var(--muted);padding:0;}
+.vinyl-inline-queue-heading .playback-mode svg {width:24px;height:24px;}
 .vinyl-page.mobile-page {background:radial-gradient(ellipse at 50% 22%,#16191d,#090b0e 58%);color:var(--ink);}
 .vinyl-page .mobile-page-header {grid-template-columns:52px minmax(0,1fr) 52px;background:transparent;border-bottom:0;flex-basis:56px;padding:0 14px;}
 .vinyl-page .mobile-page-header h2 {font-size:19px;font-weight:520;letter-spacing:.05em;}
@@ -108,6 +107,8 @@
 .vinyl-settings-card h3 {font-size:12px;color:var(--muted);font-weight:520;letter-spacing:.04em;margin:0 0 14px;}
 .vinyl-settings-about {font-size:12px;color:var(--muted);text-align:center;}
 .vinyl-inline-queue {display:flex;flex:1;flex-direction:column;min-height:0;min-width:0;overflow:hidden;width:100%;touch-action:pan-y;}
+.vinyl-inline-queue-heading {display:flex;align-items:center;justify-content:space-between;flex:none;min-height:44px;}
+.vinyl-inline-queue-heading h2 {font-size:17px;font-weight:520;margin:0;color:var(--ink);}
 .vinyl-inline-queue .queue-list {max-height:none;min-height:0;flex:1;overflow-y:auto;overscroll-behavior:contain;padding:0;touch-action:pan-y;}
 .vinyl-inline-queue .queue-list strong {font-size:15px;}
 .vinyl-inline-queue .queue-list small {font-size:12px;}

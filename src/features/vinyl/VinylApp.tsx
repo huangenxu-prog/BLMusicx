@@ -29,7 +29,6 @@ import {canManageVisibility, projectVisibility, videoScope} from '../../domain/c
 import {useVisibilityRules} from '../../services/contentVisibility'
 import {lyricAt, storedLyricLines} from '../../domain/lyricTimeline'
 import {retryOnceUnlessBiliPaused} from '../../services/biliRequestStatus'
-import {trackSubtitle} from '../../domain/sourceTitle'
 import type {BiliSearchItem} from '../../domain/bilibili'
 import type {Track} from '../../domain/track'
 import {vinylTitle} from './vinylTitle'
@@ -57,12 +56,6 @@ function useShelf() {
 
 function albumFromSearch(item: BiliSearchItem): Collection {
   return {bvid: item.bvid, folderId: '', title: item.title, coverUrl: item.coverUrl, uploaderName: item.uploaderName}
-}
-
-function albumFromTrack(track: Track, reference?: string): Collection {
-  const series = track.sourceTitleContext?.season
-  if (series && reference === `season:${series.uploaderId}:${series.id}`) return {bvid: `season:${series.uploaderId}:${series.id}`, folderId: '', title: series.title, coverUrl: series.coverUrl, uploaderName: series.uploaderName}
-  return {bvid: track.source.bvid, folderId: '', title: track.videoTitle || track.sourceTitleContext?.videoTitle || track.title, coverUrl: track.coverUrl || '', uploaderName: track.source.uploaderName || track.artist || ''}
 }
 
 function AlbumHeart({album, className = ''}: Readonly<{album: Collection; className?: string}>) {
@@ -194,15 +187,11 @@ function VinylLyrics({track, active, onMatch, onShelf, onSettings}: Readonly<{tr
   )
 }
 
-function VinylPlayer({onShelf, onSettings, onMatch, selectedAlbum, active}: Readonly<{onShelf: () => void; onSettings: () => void; onMatch: () => void; selectedAlbum?: Collection; active: boolean}>) {
+function VinylPlayer({onShelf, onSettings, onMatch, active}: Readonly<{onShelf: () => void; onSettings: () => void; onMatch: () => void; active: boolean}>) {
   const [queueOpen, setQueueOpen] = useState(false)
   const track = usePlayerStore(s => s.current)
   const status = usePlayerStore(s => s.status)
   const error = usePlayerStore(s => s.error)
-  const reference = usePlayerStore(s => s.queueSource?.collectionRef)
-  const {records} = useShelf()
-  const fallbackAlbum = track ? albumFromTrack(track, reference) : undefined
-  const album = records.find(item => item.bvid === fallbackAlbum?.bvid) || (selectedAlbum?.bvid === fallbackAlbum?.bvid ? selectedAlbum : undefined) || fallbackAlbum
   const playing = status === 'playing'
   const busy = status === 'resolving' || status === 'buffering'
   const recordSwipe = useVinylRecordSwipe(active)
@@ -213,7 +202,7 @@ function VinylPlayer({onShelf, onSettings, onMatch, selectedAlbum, active}: Read
         <button type="button" className="vinyl-glass vinyl-icon vinyl-header-action" aria-label="唱片架" onClick={onShelf}>
           <Library size={23} strokeWidth={1.5} />
         </button>
-        <h1>正在播放</h1>
+        <h1 title={track?.title}>{vinylTitle(track?.displayTitle || track?.title || '未播放')}</h1>
         <button type="button" className="vinyl-glass vinyl-icon vinyl-header-action" aria-label="设置" onClick={onSettings}>
           <Settings size={23} strokeWidth={1.5} />
         </button>
@@ -234,16 +223,12 @@ function VinylPlayer({onShelf, onSettings, onMatch, selectedAlbum, active}: Read
         <VinylTonearm active={active} />
         <button type="button" className="vinyl-pivot-queue" aria-label={queueOpen ? '显示歌词' : '播放队列'} aria-pressed={queueOpen} onClick={() => setQueueOpen(value => !value)} />
       </div>
-      <div className="vinyl-main-meta">
-        <div className="vinyl-song-text">
-          <h2 title={track?.title}>{vinylTitle(track?.displayTitle || track?.title || '未播放')}</h2>
-          <p>{track ? trackSubtitle(track) || track.source.uploaderName : 'BLMusicx'}</p>
-        </div>
-        <PlaybackModeButton />
-        {album && <AlbumHeart key={album.bvid} album={album} />}
-      </div>
       {queueOpen ? (
         <section className="vinyl-inline-queue" aria-label="播放队列">
+          <header className="vinyl-inline-queue-heading">
+            <h2>播放队列</h2>
+            <PlaybackModeButton />
+          </header>
           <QueuePlaylistActions.Provider value={false}>
             <QueueList open={active} visible={active} sorting={false} locateHost={null} />
           </QueuePlaylistActions.Provider>
@@ -534,7 +519,6 @@ export function VinylApp() {
   const lyricTrack = usePlayerStore(s => s.current)
   const [matchingTrack, setMatchingTrack] = useState<Track>()
   const client = useQueryClient()
-  const [selectedAlbum, setSelectedAlbum] = useState<Collection>()
   const foreground = useSyncExternalStore(subscribePageVisibility, pageVisible, pageVisible)
   useEffect(() => {
     void startPlaybackOnLaunch().catch(() => undefined)
@@ -552,7 +536,6 @@ export function VinylApp() {
     <div className="vinyl-app">
       <VinylPlayer
         active={foreground && page === null}
-        selectedAlbum={selectedAlbum}
         onShelf={() => setPage('shelf')}
         onSettings={() => setPage('settings')}
         onMatch={() => {
@@ -562,16 +545,7 @@ export function VinylApp() {
           }
         }}
       />
-      {page === 'shelf' && (
-        <VinylShelf
-          key={epoch}
-          onClose={() => setPage(null)}
-          onPlay={album => {
-            setSelectedAlbum(album)
-            setPage(null)
-          }}
-        />
-      )}
+      {page === 'shelf' && <VinylShelf key={epoch} onClose={() => setPage(null)} onPlay={() => setPage(null)} />}
       {page === 'lyrics' && matchingTrack && lyricTrack?.id === matchingTrack.id && (
         <TrackLyricsDialog
           key={`${epoch}:${matchingTrack.id}`}
