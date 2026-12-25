@@ -253,7 +253,7 @@ describe('BLMusicx personal shelf flow in the actual UI component (offline fixtu
     expect(fixture.state.toggle).toHaveBeenCalledTimes(1)
     expect(fixture.state.seek).not.toHaveBeenCalled()
   })
-  it('record swipe changes only tracks; vertical motion, short drags and queue access stay independent', () => {
+  it('record swipe changes only tracks; horizontal motion, short drags and queue access stay independent', () => {
     const {container} = armSetup('playing', 100)
     expect(container.querySelector('.vinyl-transport-accessible')).not.toBeNull()
     expect(container.querySelector('.vinyl-main-meta')).toBeNull()
@@ -261,17 +261,17 @@ describe('BLMusicx personal shelf flow in the actual UI component (offline fixtu
     expect(screen.queryByRole('button', {name: '播放模式'})).toBeNull()
     expect(container.querySelector('.vinyl-footer')).toBeNull()
     const record = container.querySelector('.vinyl-record')!
-    pointerEvent(record, 'pointerdown', 240, 200)
-    pointerEvent(record, 'pointermove', 120, 201)
-    pointerEvent(record, 'pointerup', 120, 201)
+    pointerEvent(record, 'pointerdown', 200, 240)
+    pointerEvent(record, 'pointermove', 201, 120)
+    pointerEvent(record, 'pointerup', 201, 120)
     expect(fixture.state.next).toHaveBeenCalledTimes(1)
-    pointerEvent(record, 'pointerdown', 110, 200)
-    pointerEvent(record, 'pointermove', 240, 201)
-    pointerEvent(record, 'pointerup', 240, 201)
+    pointerEvent(record, 'pointerdown', 200, 110)
+    pointerEvent(record, 'pointermove', 201, 240)
+    pointerEvent(record, 'pointerup', 201, 240)
     expect(fixture.state.previous).toHaveBeenCalledTimes(1)
     pointerEvent(record, 'pointerdown', 200, 200)
-    pointerEvent(record, 'pointermove', 190, 320)
-    pointerEvent(record, 'pointerup', 190, 320)
+    pointerEvent(record, 'pointermove', 320, 190)
+    pointerEvent(record, 'pointerup', 320, 190)
     pointerEvent(record, 'pointerdown', 200, 200)
     pointerEvent(record, 'pointermove', 182, 201)
     pointerEvent(record, 'pointerup', 182, 201)
@@ -346,6 +346,42 @@ describe('BLMusicx personal shelf flow in the actual UI component (offline fixtu
     expect(fixture.state.next).not.toHaveBeenCalled()
     expect(fixture.state.previous).not.toHaveBeenCalled()
     expect(fixture.state.toggle).not.toHaveBeenCalled()
+  })
+  it('real touch sequence supersedes implicit pointer capture without double commits', () => {
+    const {container} = armSetup('playing', 100)
+    const record = container.querySelector('.vinyl-record')!
+    const child = container.querySelector('.vinyl-record-label-title')!
+    function touch(target: Element, type: string, x: number, y: number) {
+      const point = {identifier: 7, clientX: x, clientY: y, target}
+      const end = type === 'touchend' || type === 'touchcancel'
+      const event = new Event(type, {bubbles: true, cancelable: true})
+      Object.defineProperties(event, {touches: {value: end ? [] : [point]}, changedTouches: {value: [point]}})
+      // Dispatch the actual-shaped touch event once.
+      fireEvent(target, event)
+    }
+    pointerEvent(child, 'pointerdown', 200, 260)
+    touch(child, 'touchstart', 200, 260)
+    pointerEvent(child, 'lostpointercapture', 200, 250)
+    pointerEvent(child, 'pointercancel', 200, 250)
+    touch(child, 'touchmove', 203, 130)
+    pointerEvent(record, 'pointerup', 203, 130)
+    touch(child, 'touchend', 203, 130)
+    expect(fixture.state.next).toHaveBeenCalledTimes(1)
+    expect(fixture.state.previous).not.toHaveBeenCalled()
+    const lyric = screen.getByRole('button', {name: '匹配歌词'})
+    const textChild = lyric.querySelector('span')!
+    pointerEvent(textChild, 'pointerdown', 100, 600)
+    touch(textChild, 'touchstart', 100, 600)
+    pointerEvent(textChild, 'pointercancel', 110, 600)
+    touch(textChild, 'touchmove', 240, 601)
+    touch(textChild, 'touchend', 240, 601)
+    expect(screen.getByRole('dialog', {name: '唱片架'})).toBeTruthy()
+    expect(screen.queryByRole('dialog', {name: '匹配歌词'})).toBeNull()
+    fireEvent.click(within(screen.getByRole('dialog', {name: '唱片架'})).getByRole('button', {name: '返回'}))
+    touch(lyric, 'touchstart', 250, 600)
+    touch(lyric, 'touchmove', 100, 603)
+    touch(lyric, 'touchend', 100, 603)
+    expect(screen.getByRole('dialog', {name: '设置'})).toBeTruthy()
   })
   it('stylus geometry distinguishes parked from playable grooves', () => {
     expect(vinylArmOnDisc(vinylArmAngle(0, false))).toBe(false)

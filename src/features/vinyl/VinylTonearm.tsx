@@ -1,5 +1,6 @@
 import {useEffect, useRef, useState, useSyncExternalStore, type PointerEvent} from 'react'
 import {usePlayerStore, type PlaybackStatus} from '../player/playerStore'
+import {useVinylHorizontalSwipe, vinylHorizontalDirection} from './useVinylHorizontalSwipe'
 
 const pivot = {x: 352, y: 33}
 const tip = {x: 263, y: 336}
@@ -128,58 +129,20 @@ export function VinylTonearm({active}: Readonly<{active: boolean}>) {
   )
 }
 
-/** Only a deliberate horizontal drag on the record, never the stylus or other controls, changes track. */
-export function vinylRecordDirection(dx: number, dy: number) {
-  if (Math.abs(dx) < 48 || Math.abs(dx) < Math.abs(dy) * 1.4) return 0
-  return dx < 0 ? 1 : -1
-}
+/** Only record interior owns track swipes; ring, arm and queue stay separate. */
+export const vinylRecordDirection = (dx: number, dy: number) => vinylHorizontalDirection(dy, dx)
 export function useVinylRecordSwipe(active: boolean) {
-  const press = useRef<{pointer: number; x: number; y: number; trackId: string; locked?: boolean} | undefined>(undefined)
-  useEffect(() => {
-    if (!active) press.current = undefined
-  }, [active])
-  return {
-    onPointerDown(event: PointerEvent<HTMLDivElement>) {
+  const trackId = usePlayerStore(s => s.current?.id)
+  return useVinylHorizontalSwipe<HTMLDivElement>({
+    active: active && Boolean(trackId),
+    axis: 'vertical',
+    identity: trackId ?? '',
+    canStart: target => target instanceof Element && Boolean(target.closest('.vinyl-record')) && !target.closest('.vinyl-arm-grip,.vinyl-ring-grip,.vinyl-pivot-queue'),
+    onSwipe: direction => {
       const state = usePlayerStore.getState()
-      const target = event.target
-      if (!active || !state.current || event.button !== 0 || event.isPrimary === false || !(target instanceof Element) || !target.closest('.vinyl-record') || target.closest('.vinyl-arm-grip')) return
-      press.current = {pointer: event.pointerId, x: event.clientX, y: event.clientY, trackId: state.current.id}
-    },
-    onPointerMove(event: PointerEvent<HTMLDivElement>) {
-      const p = press.current
-      if (!p || p.pointer !== event.pointerId) return
-      const dx = event.clientX - p.x,
-        dy = event.clientY - p.y
-      if (!p.locked) {
-        if (Math.max(Math.abs(dx), Math.abs(dy)) < 10) return
-        if (Math.abs(dy) >= Math.abs(dx)) {
-          press.current = undefined
-          return
-        }
-        p.locked = true
-        try {
-          event.currentTarget.setPointerCapture?.(event.pointerId)
-        } catch {
-          /* implicit pointer capture may be lost */
-        }
-      }
-      if (event.cancelable) event.preventDefault()
-    },
-    onPointerUp(event: PointerEvent<HTMLDivElement>) {
-      const p = press.current
-      if (!p || p.pointer !== event.pointerId) return
-      press.current = undefined
-      const state = usePlayerStore.getState()
-      if (!active || !p.locked || state.current?.id !== p.trackId) return
-      const direction = vinylRecordDirection(event.clientX - p.x, event.clientY - p.y)
+      if (state.current?.id !== trackId) return
       if (direction > 0) void state.next()
-      else if (direction < 0) void state.previous()
-    },
-    onPointerCancel() {
-      press.current = undefined
-    },
-    onLostPointerCapture() {
-      press.current = undefined
+      else void state.previous()
     }
-  }
+  })
 }

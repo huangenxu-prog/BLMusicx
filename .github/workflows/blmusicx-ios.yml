@@ -5,7 +5,7 @@ on:
       build_number:
         description: iOS build number
         type: number
-        default: 11
+        default: 12
   push:
     branches: [main]
     paths: ['.github/workflows/blmusicx-ios.yml']
@@ -14,14 +14,14 @@ permissions:
 concurrency:
   group: blmusicx-personal-ios
   # Latest approved revision supersedes the unshipped, queued predecessor.
-  cancel-in-progress: ${{ github.event_name == 'push' && github.event.head_commit.message == 'Build BLMusicx local system artwork' }}
+  cancel-in-progress: ${{ github.event_name == 'push' && github.event.head_commit.message == 'Build BLMusicx touch and record fixes' }}
 jobs:
   ios:
-    if: ${{ github.repository == 'huangenxu-prog/BLMusicx' && (github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Build BLMusicx local system artwork') }}
+    if: ${{ github.repository == 'huangenxu-prog/BLMusicx' && (github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Build BLMusicx touch and record fixes') }}
     runs-on: macos-15
     timeout-minutes: 55
     env:
-      BILIMUSIC_BUILD_NUMBER: ${{ inputs.build_number || 11 }}
+      BILIMUSIC_BUILD_NUMBER: ${{ inputs.build_number || 12 }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -45,11 +45,12 @@ jobs:
       - run: xcodebuild -version
       - run: brew install xcodegen libimobiledevice
       - run: pnpm install --frozen-lockfile
-      - name: Focused iOS system artwork validation
+      - name: Focused vinyl touch and geometry validation
         run: |
           pnpm run build:plugin-sdk
           pnpm run build:plugin-ui
-          node --test tests/vinyl-system-artwork.test.mjs
+          pnpm run typecheck
+          pnpm run test:vitest tests/vinyl-app.test.tsx -t "real touch sequence|record swipe changes only tracks|lyrics-only horizontal navigation|suspends hidden visual|parks the arm|lifting the arm|stylus geometry"
       - run: pnpm run ios:init
       - name: Build unsigned real-device IPA
         run: pnpm run ios:build

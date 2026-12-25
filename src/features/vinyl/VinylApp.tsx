@@ -4,6 +4,7 @@ import {Disc, Heart, Library, LoaderCircle, Pause, Play, Search, Settings, SkipB
 import {MobilePage} from '../../shared/MobilePage'
 import {VinylCover, sleeveText} from './VinylCover'
 import {VinylTonearm, useVinylRecordSwipe} from './VinylTonearm'
+import {useVinylHorizontalSwipe} from './useVinylHorizontalSwipe'
 import {TrackLyricsDialog} from '../lyrics/TrackLyricsDialog'
 import {QueueList} from '../player/QueueList'
 import {QueuePlaylistActions} from '../player/queuePresentation'
@@ -94,24 +95,19 @@ function AlbumHeart({album, className = ''}: Readonly<{album: Collection; classN
 }
 
 function VinylLyrics({track, active, onMatch, onShelf, onSettings}: Readonly<{track: Track | null; active: boolean; onMatch: () => void; onShelf: () => void; onSettings: () => void}>) {
-  const lyricPress = useRef<{id: number; x: number; y: number; locked: boolean} | undefined>(undefined)
   const suppressTap = useRef(false)
-  useEffect(() => {
-    if (!active) lyricPress.current = undefined
-  }, [active])
-  const finishSwipe = (event: PointerEvent<HTMLButtonElement>, cancelled = false) => {
-    const press = lyricPress.current
-    if (!press || press.id !== event.pointerId) return
-    lyricPress.current = undefined
-    const dx = event.clientX - press.x,
-      dy = event.clientY - press.y
-    if (cancelled || press.locked || Math.hypot(dx, dy) > 12) suppressTap.current = true
-    if (!cancelled && active && press.locked && Math.abs(dx) >= 48 && Math.abs(dx) >= 1.4 * Math.abs(dy)) {
-      if (event.cancelable) event.preventDefault()
-      if (dx > 0) onShelf()
+  const lyricSwipe = useVinylHorizontalSwipe<HTMLButtonElement>({
+    active,
+    identity: track?.id ?? '',
+    canStart: () => true,
+    onPress: () => { suppressTap.current = false },
+    onDrag: () => { suppressTap.current = true },
+    onSwipe: direction => {
+      suppressTap.current = true
+      if (direction < 0) onShelf()
       else onSettings()
     }
-  }
+  })
   const client = useQueryClient()
   const result = useQuery({queryKey: accountQueryKey('vinyl-lyrics', track?.id), queryFn: () => getStoredLyrics(track!.id), enabled: !!track && inDesktopShell, retry: false})
   const saved = result.data
@@ -135,34 +131,7 @@ function VinylLyrics({track, active, onMatch, onShelf, onSettings}: Readonly<{tr
       className="vinyl-lyrics"
       data-swipe-cover
       aria-label={track ? (lines.length ? '更换歌词' : '匹配歌词') : '歌词区，右滑唱片架，左滑设置'}
-      onPointerDown={event => {
-        if (!active || event.button !== 0 || event.isPrimary === false) return
-        suppressTap.current = false
-        lyricPress.current = {id: event.pointerId, x: event.clientX, y: event.clientY, locked: false}
-      }}
-      onPointerMove={event => {
-        const press = lyricPress.current
-        if (!press || event.pointerId !== press.id) return
-        const dx = event.clientX - press.x,
-          dy = event.clientY - press.y
-        if (!press.locked && Math.max(Math.abs(dx), Math.abs(dy)) >= 10) {
-          if (Math.abs(dy) >= Math.abs(dx)) {
-            lyricPress.current = undefined
-            suppressTap.current = true
-            return
-          }
-          press.locked = true
-          try {
-            event.currentTarget.setPointerCapture?.(event.pointerId)
-          } catch {
-            /* Safari implicit capture */
-          }
-        }
-        if (press.locked && event.cancelable) event.preventDefault()
-      }}
-      onPointerUp={event => finishSwipe(event)}
-      onPointerCancel={event => finishSwipe(event, true)}
-      onLostPointerCapture={event => finishSwipe(event, true)}
+      {...lyricSwipe}
       onClick={event => {
         if (suppressTap.current && event.detail !== 0) {
           suppressTap.current = false
@@ -209,14 +178,16 @@ function VinylPlayer({onShelf, onSettings, onMatch, active}: Readonly<{onShelf: 
       </header>
       <div className="vinyl-stage" data-swipe-cover {...recordSwipe}>
         <div className={`vinyl-record ${playing ? 'vinyl-spinning' : ''}`} aria-hidden="true">
-          <span className="vinyl-record-label">
-            {recordText && (
-              <>
-                <span className="vinyl-record-label-title">{recordText.primary}</span>
-                {recordText.creator && <span className="vinyl-record-label-creator">{recordText.creator}</span>}
-              </>
-            )}
-          </span>
+          <div className="vinyl-record-surface">
+            <span className="vinyl-record-label">
+              {recordText && (
+                <>
+                  <span className="vinyl-record-label-title">{recordText.primary}</span>
+                  {recordText.creator && <span className="vinyl-record-label-creator">{recordText.creator}</span>}
+                </>
+              )}
+            </span>
+          </div>
           <i className="vinyl-record-spindle" />
         </div>
         <VinylProgressRing active={active} />
