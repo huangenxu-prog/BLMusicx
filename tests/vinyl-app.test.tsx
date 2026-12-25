@@ -115,7 +115,7 @@ vi.mock('../src/shared/MobilePage', () => ({
   )
 }))
 import {VinylApp} from '../src/features/vinyl/VinylApp'
-import {vinylArmTip, vinylArmOnDisc, vinylArmAngle, vinylRecordDirection} from '../src/features/vinyl/VinylTonearm'
+import {vinylArmTip, vinylArmOnDisc, vinylArmAngle} from '../src/features/vinyl/VinylTonearm'
 import {vinylRingFraction} from '../src/features/vinyl/VinylProgressRing'
 afterEach(() => {
   cleanup()
@@ -168,14 +168,17 @@ describe('BLMusicx personal shelf flow in the actual UI component (offline fixtu
     expect(container.querySelector('.vinyl-record-label-creator')?.textContent).toBe('浅岛')
     const initialArtwork = fixture.artwork.mock.calls.length
     act(() => fixture.progress(3.25))
+    expect(parseFloat((container.querySelector('.vinyl-record-surface') as HTMLElement).style.transform.replace('rotate(', ''))).toBeCloseTo(97.5, 0)
     expect(container.querySelector('.vinyl-progress-ring')?.getAttribute('data-progress-seconds')).toBe('3.25')
     expect(fixture.artwork.mock.calls.length).toBe(initialArtwork)
     fireEvent.click(screen.getByRole('button', {name: '唱片架'}))
     expect(container.querySelector('.vinyl-player')?.getAttribute('data-render-active')).toBe('false')
     act(() => fixture.progress(9.25))
+    expect(parseFloat((container.querySelector('.vinyl-record-surface') as HTMLElement).style.transform.replace('rotate(', ''))).toBeCloseTo(97.5, 0)
     expect(container.querySelector('.vinyl-progress-ring')?.getAttribute('data-progress-seconds')).toBe('3.25')
     fireEvent.click(within(screen.getByRole('dialog', {name: '唱片架'})).getByRole('button', {name: '返回'}))
     expect(container.querySelector('.vinyl-progress-ring')?.getAttribute('data-progress-seconds')).toBe('9.25')
+    expect(parseFloat((container.querySelector('.vinyl-record-surface') as HTMLElement).style.transform.replace('rotate(', ''))).toBeCloseTo(277.5, 0)
     hidden.mockReturnValue(true)
     fireEvent(document, new Event('visibilitychange'))
     expect(container.querySelector('.vinyl-player')?.getAttribute('data-render-active')).toBe('false')
@@ -213,20 +216,20 @@ describe('BLMusicx personal shelf flow in the actual UI component (offline fixtu
     fixture.state.progressSeconds = progress
     const {container} = mount()
     const svg = container.querySelector('.vinyl-tonearm') as SVGSVGElement
-    vi.spyOn(svg, 'getBoundingClientRect').mockReturnValue({x: 0, y: 0, left: 0, top: 0, right: 400, bottom: 400, width: 400, height: 400, toJSON: () => ({})})
+    vi.spyOn(svg, 'getBoundingClientRect').mockReturnValue({x: 0, y: 0, left: 0, top: 0, right: 428, bottom: 400, width: 428, height: 400, toJSON: () => ({})})
     const grip = container.querySelector('.vinyl-arm-grip')!
     return {container, grip}
   }
   it('parks the arm off the disc, moves the actual stylus with the finger and resumes without seeking', () => {
     const {container, grip} = armSetup('paused', 100)
     const arm = container.querySelector('.vinyl-arm-motion')!
-    expect(arm.getAttribute('transform')).toContain('rotate(-20')
-    const parked = vinylArmTip(-20),
+    expect(arm.getAttribute('transform')).toContain('rotate(-14')
+    const parked = vinylArmTip(-14),
       on = vinylArmTip(8)
     pointerEvent(grip, 'pointerdown', parked.x, parked.y)
     pointerEvent(grip, 'pointermove', on.x, on.y)
     expect(arm.getAttribute('data-dragging')).toBe('true')
-    expect(arm.getAttribute('transform')).not.toContain('rotate(-20')
+    expect(arm.getAttribute('transform')).not.toContain('rotate(-14')
     expect(fixture.state.toggle).not.toHaveBeenCalled()
     pointerEvent(grip, 'pointerup', on.x, on.y)
     expect(fixture.state.toggle).toHaveBeenCalledTimes(1)
@@ -236,7 +239,7 @@ describe('BLMusicx personal shelf flow in the actual UI component (offline fixtu
   it('lifting the arm pauses only on release; cancellation and on-disc reposition do not toggle', () => {
     const {grip} = armSetup('playing', 100)
     const current = vinylArmTip(12),
-      off = vinylArmTip(-20),
+      off = vinylArmTip(-14),
       on = vinylArmTip(2)
     pointerEvent(grip, 'pointerdown', current.x, current.y)
     pointerEvent(grip, 'pointermove', off.x, off.y)
@@ -253,7 +256,7 @@ describe('BLMusicx personal shelf flow in the actual UI component (offline fixtu
     expect(fixture.state.toggle).toHaveBeenCalledTimes(1)
     expect(fixture.state.seek).not.toHaveBeenCalled()
   })
-  it('record swipe changes only tracks; horizontal motion, short drags and queue access stay independent', () => {
+  it('record swipes do not change tracks; stylus, progress and queue remain independent', () => {
     const {container} = armSetup('playing', 100)
     expect(container.querySelector('.vinyl-transport-accessible')).not.toBeNull()
     expect(container.querySelector('.vinyl-main-meta')).toBeNull()
@@ -264,19 +267,19 @@ describe('BLMusicx personal shelf flow in the actual UI component (offline fixtu
     pointerEvent(record, 'pointerdown', 200, 240)
     pointerEvent(record, 'pointermove', 201, 120)
     pointerEvent(record, 'pointerup', 201, 120)
-    expect(fixture.state.next).toHaveBeenCalledTimes(1)
+    expect(fixture.state.next).not.toHaveBeenCalled()
     pointerEvent(record, 'pointerdown', 200, 110)
     pointerEvent(record, 'pointermove', 201, 240)
     pointerEvent(record, 'pointerup', 201, 240)
-    expect(fixture.state.previous).toHaveBeenCalledTimes(1)
+    expect(fixture.state.previous).not.toHaveBeenCalled()
     pointerEvent(record, 'pointerdown', 200, 200)
     pointerEvent(record, 'pointermove', 320, 190)
     pointerEvent(record, 'pointerup', 320, 190)
     pointerEvent(record, 'pointerdown', 200, 200)
     pointerEvent(record, 'pointermove', 182, 201)
     pointerEvent(record, 'pointerup', 182, 201)
-    expect(fixture.state.next).toHaveBeenCalledTimes(1)
-    expect(fixture.state.previous).toHaveBeenCalledTimes(1)
+    expect(fixture.state.next).not.toHaveBeenCalled()
+    expect(fixture.state.previous).not.toHaveBeenCalled()
     expect(fixture.state.toggle).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', {name: '播放队列'}))
     expect(screen.getByRole('region', {name: '播放队列'})).toBeTruthy()
@@ -315,7 +318,7 @@ describe('BLMusicx personal shelf flow in the actual UI component (offline fixtu
     expect(fixture.state.seek).toHaveBeenCalledTimes(1)
     expect(container.querySelector('.vinyl-progress')).toBeNull()
   })
-  it('lyrics-only horizontal navigation opens shelf or settings; tapping still matches lyrics', () => {
+  it('lower surface four directions navigate and change tracks; tapping still matches lyrics', () => {
     fixture.state.current = fixture.song
     fixture.state.status = 'playing'
     fixture.state.durationSeconds = 200
@@ -339,18 +342,22 @@ describe('BLMusicx personal shelf flow in the actual UI component (offline fixtu
     pointerEvent(lyrics, 'pointermove', 153, 610)
     pointerEvent(lyrics, 'pointerup', 153, 610)
     expect(screen.queryByRole('dialog')).toBeNull()
+    pointerEvent(lyrics, 'pointerdown', 150, 610)
+    pointerEvent(lyrics, 'pointermove', 153, 500)
+    expect((lyrics as HTMLElement).style.getPropertyValue('--vinyl-swipe-y')).toBe('-100px')
+    pointerEvent(lyrics, 'pointerup', 153, 500)
     pointerEvent(lyrics, 'pointerdown', 150, 500)
     pointerEvent(lyrics, 'pointerup', 150, 500)
     fireEvent.click(lyrics)
     expect(screen.getByRole('dialog', {name: '匹配歌词'})).toBeTruthy()
-    expect(fixture.state.next).not.toHaveBeenCalled()
-    expect(fixture.state.previous).not.toHaveBeenCalled()
+    expect(fixture.state.next).toHaveBeenCalledTimes(1)
+    expect(fixture.state.previous).toHaveBeenCalledTimes(1)
     expect(fixture.state.toggle).not.toHaveBeenCalled()
   })
   it('real touch sequence supersedes implicit pointer capture without double commits', () => {
     const {container} = armSetup('playing', 100)
-    const record = container.querySelector('.vinyl-record')!
-    const child = container.querySelector('.vinyl-record-label-title')!
+    const record = container.querySelector('.vinyl-lyrics')!
+    const child = container.querySelector('.vinyl-lyrics-content')!
     function touch(target: Element, type: string, x: number, y: number) {
       const point = {identifier: 7, clientX: x, clientY: y, target}
       const end = type === 'touchend' || type === 'touchcancel'
@@ -387,7 +394,6 @@ describe('BLMusicx personal shelf flow in the actual UI component (offline fixtu
     expect(vinylArmOnDisc(vinylArmAngle(0, false))).toBe(false)
     expect(vinylArmOnDisc(vinylArmAngle(0, true))).toBe(true)
     expect(vinylArmOnDisc(vinylArmAngle(1, true))).toBe(true)
-    expect(vinylRecordDirection(80, 90)).toBe(0)
   })
   it('searches, shelves the exact album, clears search and chooses its second track', async () => {
     mount()

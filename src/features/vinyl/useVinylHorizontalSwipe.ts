@@ -1,58 +1,123 @@
-import {useEffect, useRef, type PointerEvent, type TouchEvent} from 'react'
+import {useEffect, useRef, type PointerEvent} from 'react'
 
 export function vinylHorizontalDirection(dx: number, dy: number) {
-  if (Math.abs(dx) < 48 || Math.abs(dx) < Math.abs(dy) * 1.4) return 0
+  if (Math.abs(dx) < 28 || Math.abs(dx) < Math.abs(dy) * 1.15) return 0
   return dx < 0 ? 1 : -1
 }
 
-type Press = {source: 'touch' | 'pointer'; id: number; x: number; y: number; rejected: boolean; identity: string}
+type Press = {source: 'touch' | 'pointer'; id: number; x: number; y: number; identity: string}
 type Options = {
   active: boolean
-  axis?: 'horizontal' | 'vertical'
+  axis?: 'horizontal' | 'vertical' | 'both'
   identity: string
   canStart: (target: EventTarget) => boolean
-  onSwipe: (direction: number) => void
+  onSwipe: (direction: number, axis: 'horizontal' | 'vertical') => void
   onPress?: () => void
   onDrag?: () => void
 }
 
-/** iOS may transfer implicit pointer capture from a child and cancel the
- * pointer sequence. Native touch owns touch gestures; pointer is the fallback
- * and mouse path. Exactly one owner may commit on release. */
-export function useVinylHorizontalSwipe<T extends HTMLElement>({active, axis = 'horizontal', identity, canStart, onSwipe, onPress, onDrag}: Options) {
+/** Native non-passive touchmove prevents WKWebView from stealing a drag for
+ * its own scrolling. Use the complete displacement at release, not a noisy
+ * first movement. Only an active surface owns a touch; clicks remain taps. */
+export function useVinylHorizontalSwipe<T extends HTMLElement>(options: Options) {
+  const surface = useRef<T>(null)
+  const latest = useRef(options)
+  latest.current = options
   const press = useRef<Press | undefined>(undefined)
   useEffect(() => {
-    if (!active || press.current?.identity !== identity) press.current = undefined
-  }, [active, identity])
-  function start(source: Press['source'], id: number, x: number, y: number, target: EventTarget) {
-    if (!active || !canStart(target)) return
-    if (press.current?.source === 'touch') return
-    press.current = {source, id, x, y, rejected: false, identity}
-    onPress?.()
+    if (!options.active || press.current?.identity !== options.identity) { press.current = undefined; clearPreview() }
+  }, [options.active, options.identity])
+
+  function clearPreview() {
+    const node = surface.current
+    node?.removeAttribute('data-vinyl-dragging')
+    node?.style.removeProperty('--vinyl-swipe-x')
+    node?.style.removeProperty('--vinyl-swipe-y')
   }
-  function move(source: Press['source'], id: number, x: number, y: number) {
+  function preview(dx: number, dy: number) {
+    const node = surface.current
+    const axis = latest.current.axis
+    const vertical = axis === 'vertical' || (axis === 'both' && Math.abs(dy) > Math.abs(dx))
+    const main = vertical ? dy : dx
+    const cross = vertical ? dx : dy
+    if (!node || Math.abs(main) < Math.abs(cross) || Math.abs(main) < 7) return
+    node.setAttribute('data-vinyl-dragging', '')
+    // Follow the finger directly over the active surface, bounded to avoid
+    // overlapping the other gesture area. No React rerender per movement.
+    const offset = Math.max(-100, Math.min(100, main))
+    node.style.removeProperty(vertical ? '--vinyl-swipe-x' : '--vinyl-swipe-y')
+    node.style.setProperty(vertical ? '--vinyl-swipe-y' : '--vinyl-swipe-x', `${offset}px`)
+  }
+
+  function start(source: Press['source'], id: number, x: number, y: number, target: EventTarget) {
+    const o = latest.current
+    if (!o.active || !o.canStart(target)) return
+    if (press.current?.source === 'touch') return
+    press.current = {source, id, x, y, identity: o.identity}
+    o.onPress?.()
+  }
+  function moved(source: Press['source'], id: number, x: number, y: number) {
     const p = press.current
     if (!p || p.source !== source || p.id !== id) return false
-    const dx = x - p.x, dy = y - p.y
-    if (Math.hypot(dx, dy) > 12) onDrag?.()
-    const main = axis === 'horizontal' ? dx : dy, cross = axis === 'horizontal' ? dy : dx
-    if (Math.abs(cross) >= 10 && Math.abs(cross) > Math.abs(main)) p.rejected = true
-    return !p.rejected && Math.abs(main) >= 10
+    const realMove = Math.hypot(x - p.x, y - p.y) >= 7
+    if (realMove) { latest.current.onDrag?.(); preview(x - p.x, y - p.y) }
+    return realMove
   }
   function finish(source: Press['source'], id: number, x: number, y: number, cancelled = false) {
     const p = press.current
-    if (!p || p.source !== source || p.id !== id) return
+    if (!p || p.source !== source || p.id !== id) return false
     press.current = undefined
+    clearPreview()
+    const o = latest.current
     const dx = x - p.x, dy = y - p.y
-    if (cancelled || Math.hypot(dx, dy) > 12) onDrag?.()
-    if (cancelled || p.rejected || !active || p.identity !== identity) return
-    const direction = axis === 'horizontal' ? vinylHorizontalDirection(dx, dy) : vinylHorizontalDirection(dy, dx)
-    if (direction) onSwipe(direction)
+    const wasDrag = Math.hypot(dx, dy) >= 7
+    if (cancelled || wasDrag) o.onDrag?.()
+    if (cancelled || !o.active || p.identity !== o.identity) return wasDrag
+    const axis = o.axis === 'vertical' || (o.axis === 'both' && Math.abs(dy) > Math.abs(dx)) ? 'vertical' : 'horizontal'
+    const direction = axis === 'vertical' ? vinylHorizontalDirection(dy, dx) : vinylHorizontalDirection(dx, dy)
+    if (direction) o.onSwipe(direction, axis)
+    return wasDrag
   }
-  function touch(event: TouchEvent<T>, id: number) {
-    return Array.from(event.changedTouches).find(item => item.identifier === id)
-  }
+  useEffect(() => {
+    const el = surface.current
+    if (!el) return
+    const doc = el.ownerDocument
+    const find = (event: TouchEvent, id: number) => Array.from(event.changedTouches).find(t => t.identifier === id)
+    function touchStart(event: TouchEvent) {
+      if (event.touches.length !== 1) { press.current = undefined; return }
+      const t = event.changedTouches[0]
+      if (t && event.target) start('touch', t.identifier, t.clientX, t.clientY, event.target)
+    }
+    function touchMove(event: TouchEvent) {
+      const p = press.current
+      if (p?.source !== 'touch') return
+      if (event.touches.length !== 1) { press.current = undefined; clearPreview(); latest.current.onDrag?.(); return }
+      const t = find(event, p.id)
+      if (t && moved('touch', p.id, t.clientX, t.clientY) && event.cancelable) event.preventDefault()
+    }
+    function touchEnd(event: TouchEvent) {
+      const p = press.current
+      if (p?.source !== 'touch') return
+      const t = find(event, p.id)
+      if (t && finish('touch', p.id, t.clientX, t.clientY) && event.cancelable) event.preventDefault()
+    }
+    function touchCancel() {
+      if (press.current?.source === 'touch') { press.current = undefined; clearPreview(); latest.current.onDrag?.() }
+    }
+    el.addEventListener('touchstart', touchStart, {passive: true})
+    doc.addEventListener('touchmove', touchMove, {capture: true, passive: false})
+    doc.addEventListener('touchend', touchEnd, {capture: true, passive: false})
+    doc.addEventListener('touchcancel', touchCancel, {capture: true, passive: true})
+    return () => {
+      el.removeEventListener('touchstart', touchStart)
+      doc.removeEventListener('touchmove', touchMove, true)
+      doc.removeEventListener('touchend', touchEnd, true)
+      doc.removeEventListener('touchcancel', touchCancel, true)
+      press.current = undefined
+    }
+  }, [])
   return {
+    ref: surface,
     onPointerDown(event: PointerEvent<T>) {
       if (event.button !== 0 || event.isPrimary === false) return
       start('pointer', event.pointerId, event.clientX, event.clientY, event.target)
@@ -61,33 +126,12 @@ export function useVinylHorizontalSwipe<T extends HTMLElement>({active, axis = '
       }
     },
     onPointerMove(event: PointerEvent<T>) {
-      if (move('pointer', event.pointerId, event.clientX, event.clientY) && event.cancelable) event.preventDefault()
+      if (moved('pointer', event.pointerId, event.clientX, event.clientY) && event.cancelable) event.preventDefault()
     },
     onPointerUp(event: PointerEvent<T>) { finish('pointer', event.pointerId, event.clientX, event.clientY) },
     onPointerCancel(event: PointerEvent<T>) { finish('pointer', event.pointerId, event.clientX, event.clientY, true) },
     onLostPointerCapture(event: PointerEvent<T>) {
       if (event.target === event.currentTarget && event.pointerType !== 'touch') finish('pointer', event.pointerId, event.clientX, event.clientY, true)
-    },
-    onTouchStart(event: TouchEvent<T>) {
-      if (event.touches.length !== 1) { press.current = undefined; onDrag?.(); return }
-      const p = event.changedTouches[0]
-      if (p) start('touch', p.identifier, p.clientX, p.clientY, event.target)
-    },
-    onTouchMove(event: TouchEvent<T>) {
-      const p = press.current
-      if (p?.source !== 'touch') return
-      if (event.touches.length !== 1) { press.current = undefined; onDrag?.(); return }
-      const item = touch(event, p.id)
-      if (item) move('touch', p.id, item.clientX, item.clientY)
-    },
-    onTouchEnd(event: TouchEvent<T>) {
-      const p = press.current
-      if (p?.source !== 'touch') return
-      const item = touch(event, p.id)
-      if (item) finish('touch', p.id, item.clientX, item.clientY)
-    },
-    onTouchCancel() {
-      if (press.current?.source === 'touch') { press.current = undefined; onDrag?.() }
     }
   }
 }

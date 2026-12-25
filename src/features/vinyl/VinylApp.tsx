@@ -3,8 +3,9 @@ import {useInfiniteQuery, useQuery, useQueryClient} from '@tanstack/react-query'
 import {Disc, Heart, Library, LoaderCircle, Pause, Play, Search, Settings, SkipBack, SkipForward, X} from '../../shared/icons'
 import {MobilePage} from '../../shared/MobilePage'
 import {VinylCover, sleeveText} from './VinylCover'
-import {VinylTonearm, useVinylRecordSwipe} from './VinylTonearm'
+import {VinylTonearm} from './VinylTonearm'
 import {useVinylHorizontalSwipe} from './useVinylHorizontalSwipe'
+import {useVinylRotation} from './useVinylRotation'
 import {TrackLyricsDialog} from '../lyrics/TrackLyricsDialog'
 import {QueueList} from '../player/QueueList'
 import {QueuePlaylistActions} from '../player/queuePresentation'
@@ -99,13 +100,21 @@ function VinylLyrics({track, active, onMatch, onShelf, onSettings}: Readonly<{tr
   const lyricSwipe = useVinylHorizontalSwipe<HTMLButtonElement>({
     active,
     identity: track?.id ?? '',
+    axis: 'both',
     canStart: () => true,
     onPress: () => { suppressTap.current = false },
     onDrag: () => { suppressTap.current = true },
-    onSwipe: direction => {
+    onSwipe: (direction, axis) => {
       suppressTap.current = true
-      if (direction < 0) onShelf()
-      else onSettings()
+      if (axis === 'horizontal') {
+        if (direction < 0) onShelf()
+        else onSettings()
+      } else {
+        const state = usePlayerStore.getState()
+        if (!track || state.current?.id !== track.id) return
+        if (direction > 0) void state.next()
+        else void state.previous()
+      }
     }
   })
   const client = useQueryClient()
@@ -130,7 +139,7 @@ function VinylLyrics({track, active, onMatch, onShelf, onSettings}: Readonly<{tr
       type="button"
       className="vinyl-lyrics"
       data-swipe-cover
-      aria-label={track ? (lines.length ? '更换歌词' : '匹配歌词') : '歌词区，右滑唱片架，左滑设置'}
+      aria-label={track ? (lines.length ? '更换歌词' : '匹配歌词') : '下方区域，右滑唱片架，左滑设置'}
       {...lyricSwipe}
       onClick={event => {
         if (suppressTap.current && event.detail !== 0) {
@@ -143,15 +152,17 @@ function VinylLyrics({track, active, onMatch, onShelf, onSettings}: Readonly<{tr
         else onShelf()
       }}
     >
-      {lines.length ? (
-        Array.from({length: 6}, (_, offset) => index + offset - 2).map(at => (
-          <span key={at} className={at === index ? 'vinyl-lyric-current' : 'vinyl-lyric-neighbor'}>
-            {lines[at]?.text || '\u00a0'}
-          </span>
-        ))
-      ) : (
-        <span className="vinyl-lyric-current">{chapter.matching ? '匹配当前曲目歌词…' : chapter.title || (track ? '暂无歌词 · 点击匹配' : '选一张喜欢的唱片')}</span>
-      )}
+      <span className="vinyl-lyrics-content">
+        {lines.length ? (
+          Array.from({length: 6}, (_, offset) => index + offset - 2).map(at => (
+            <span key={at} className={at === index ? 'vinyl-lyric-current' : 'vinyl-lyric-neighbor'}>
+              {lines[at]?.text || '\u00a0'}
+            </span>
+          ))
+        ) : (
+          <span className="vinyl-lyric-current">{chapter.matching ? '匹配当前曲目歌词…' : chapter.title || (track ? '暂无歌词 · 点击匹配' : '选一张喜欢的唱片')}</span>
+        )}
+      </span>
     </button>
   )
 }
@@ -163,7 +174,7 @@ function VinylPlayer({onShelf, onSettings, onMatch, active}: Readonly<{onShelf: 
   const error = usePlayerStore(s => s.error)
   const playing = status === 'playing'
   const busy = status === 'resolving' || status === 'buffering'
-  const recordSwipe = useVinylRecordSwipe(active)
+  const recordRotation = useVinylRotation(active)
   const recordText = track ? sleeveText((track.displayTitle || track.title).replace(/^\s*[\[【]P\s*\d{1,5}[\]】]\s*/i, ''), track.artist || track.source.uploaderName || '') : undefined
   return (
     <main className="vinyl-player" data-render-active={active}>
@@ -176,9 +187,9 @@ function VinylPlayer({onShelf, onSettings, onMatch, active}: Readonly<{onShelf: 
           <Settings size={23} strokeWidth={1.5} />
         </button>
       </header>
-      <div className="vinyl-stage" data-swipe-cover {...recordSwipe}>
+      <div className="vinyl-stage" data-swipe-cover>
         <div className={`vinyl-record ${playing ? 'vinyl-spinning' : ''}`} aria-hidden="true">
-          <div className="vinyl-record-surface">
+          <div ref={recordRotation} className="vinyl-record-surface">
             <span className="vinyl-record-label">
               {recordText && (
                 <>
@@ -187,8 +198,8 @@ function VinylPlayer({onShelf, onSettings, onMatch, active}: Readonly<{onShelf: 
                 </>
               )}
             </span>
+            <i className="vinyl-record-spindle" />
           </div>
-          <i className="vinyl-record-spindle" />
         </div>
         <VinylProgressRing active={active} />
         <VinylTonearm active={active} />

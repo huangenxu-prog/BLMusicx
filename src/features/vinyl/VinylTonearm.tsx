@@ -1,11 +1,11 @@
 import {useEffect, useRef, useState, useSyncExternalStore, type PointerEvent} from 'react'
 import {usePlayerStore, type PlaybackStatus} from '../player/playerStore'
-import {useVinylHorizontalSwipe, vinylHorizontalDirection} from './useVinylHorizontalSwipe'
 
+const armViewportWidth = 428
 const pivot = {x: 352, y: 33}
 const tip = {x: 263, y: 336}
 const disc = {x: 188, y: 212, r: 188}
-const parked = -20
+const parked = -14
 const lastGroove = 24
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value))
 const engaged = (status: PlaybackStatus) => status === 'playing' || status === 'buffering' || status === 'resolving'
@@ -56,7 +56,7 @@ export function VinylTonearm({active}: Readonly<{active: boolean}>) {
   function point(event: PointerEvent<SVGCircleElement>) {
     const bounds = svg.current?.getBoundingClientRect()
     if (!bounds?.width || !bounds.height) return null
-    return {x: ((event.clientX - bounds.left) * 400) / bounds.width, y: ((event.clientY - bounds.top) * 400) / bounds.height}
+    return {x: ((event.clientX - bounds.left) * armViewportWidth) / bounds.width, y: ((event.clientY - bounds.top) * 400) / bounds.height}
   }
   function down(event: PointerEvent<SVGCircleElement>) {
     if (!active || !trackId || drag.current || event.button !== 0 || event.isPrimary === false) return
@@ -99,7 +99,7 @@ export function VinylTonearm({active}: Readonly<{active: boolean}>) {
     if (shouldToggle) void state.toggle()
   }
   return (
-    <svg ref={svg} className="vinyl-tonearm" viewBox="0 0 400 400" aria-hidden="true">
+    <svg ref={svg} className="vinyl-tonearm" viewBox={`0 0 ${armViewportWidth} 400`} aria-hidden="true">
       <defs>
         <linearGradient id="vinyl-metal" x1="0" y1="0" x2="1" y2="0">
           <stop offset="0" stopColor="#33363a" />
@@ -127,22 +127,4 @@ export function VinylTonearm({active}: Readonly<{active: boolean}>) {
       <path d="M352 9 V57 M328 33 H376 M335 16 L369 50 M369 16 L335 50" stroke="#f4f5f4" strokeOpacity=".09" />
     </svg>
   )
-}
-
-/** Only record interior owns track swipes; ring, arm and queue stay separate. */
-export const vinylRecordDirection = (dx: number, dy: number) => vinylHorizontalDirection(dy, dx)
-export function useVinylRecordSwipe(active: boolean) {
-  const trackId = usePlayerStore(s => s.current?.id)
-  return useVinylHorizontalSwipe<HTMLDivElement>({
-    active: active && Boolean(trackId),
-    axis: 'vertical',
-    identity: trackId ?? '',
-    canStart: target => target instanceof Element && Boolean(target.closest('.vinyl-record')) && !target.closest('.vinyl-arm-grip,.vinyl-ring-grip,.vinyl-pivot-queue'),
-    onSwipe: direction => {
-      const state = usePlayerStore.getState()
-      if (state.current?.id !== trackId) return
-      if (direction > 0) void state.next()
-      else void state.previous()
-    }
-  })
 }
