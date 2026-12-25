@@ -1,8 +1,12 @@
-import {useEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent} from 'react'
+import {useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent} from 'react'
 import {useInfiniteQuery, useQuery, useQueryClient} from '@tanstack/react-query'
-import {Disc, Heart, Library, ListMusic, LoaderCircle, Pause, Play, Search, Settings, SkipBack, SkipForward, X} from '../../shared/icons'
+import {ChevronLeft, Disc, Heart, Library, ListMusic, LoaderCircle, Pause, Play, Search, Settings, SkipBack, SkipForward, X} from '../../shared/icons'
 import {MobilePage} from '../../shared/MobilePage'
-import {VinylCover} from './VinylCover'
+import {PageFrame} from '../../shared/Frames'
+import {focusReturn, trapTab} from '../../shared/overlayFocus'
+import {useOverlayDismiss} from '../../shared/useOverlayDismiss'
+import {useVinylHorizontalDeck} from './useVinylHorizontalDeck'
+import {VinylCover, sleeveText} from './VinylCover'
 import {TrackLyricsDialog} from '../lyrics/TrackLyricsDialog'
 import {QueueList} from '../player/QueueList'
 import {QueuePlaylistActions} from '../player/queuePresentation'
@@ -183,6 +187,7 @@ function VinylPlayer({onShelf, onSettings, onQueue, onMatch, selectedAlbum, acti
   const album = records.find(item => item.bvid === fallbackAlbum?.bvid) || (selectedAlbum?.bvid === fallbackAlbum?.bvid ? selectedAlbum : undefined) || fallbackAlbum
   const playing = status === 'playing'
   const busy = status === 'resolving' || status === 'buffering'
+  const recordText = track ? sleeveText((track.displayTitle || track.title).replace(/^\s*[\[【]P\s*\d{1,5}[\]】]\s*/i, ''), track.artist || track.source.uploaderName || '') : undefined
   return (
     <main className="vinyl-player" data-render-active={active}>
       <header className="vinyl-header">
@@ -196,7 +201,14 @@ function VinylPlayer({onShelf, onSettings, onQueue, onMatch, selectedAlbum, acti
       </header>
       <div className="vinyl-stage" aria-hidden="true">
         <div className={`vinyl-record ${playing ? 'vinyl-spinning' : ''}`}>
-          <span className="vinyl-record-label" />
+          <span className="vinyl-record-label">
+            {recordText && (
+              <>
+                <span className="vinyl-record-label-title">{recordText.primary}</span>
+                {recordText.creator && <span className="vinyl-record-label-creator">{recordText.creator}</span>}
+              </>
+            )}
+          </span>
           <i className="vinyl-record-spindle" />
         </div>
         <VinylTonearm active={active} playing={playing} />
@@ -259,7 +271,7 @@ function ShelfRecord({item, current, onSelect, onRemove}: Readonly<{item: Collec
   }
   function move(event: PointerEvent<HTMLButtonElement>) {
     const point = coordinate.current
-    if (point && Math.hypot(event.clientX - point.x, event.clientY - point.y) > 10) cancel()
+    if (point && Math.hypot(event.clientX - point.x, event.clientY - point.y) >= 10) cancel()
   }
   return (
     <button
@@ -284,7 +296,7 @@ function ShelfRecord({item, current, onSelect, onRemove}: Readonly<{item: Collec
         consumed.current = false
       }}
     >
-      <VinylCover id={item.bvid} current={current} className="vinyl-shelf-cover" />
+      <VinylCover id={item.bvid} title={item.title} uploaderName={item.uploaderName} current={current} className="vinyl-shelf-cover" />
       <span className="vinyl-shelf-title" title={item.title}>
         {vinylTitle(item.title)}
       </span>
@@ -311,7 +323,7 @@ function AlbumTracks({album, onBack, onPlay, records}: Readonly<{album: Collecti
         ‹ 返回唱片架
       </button>
       <div className="vinyl-album-heading">
-        <VinylCover id={album.bvid} className="vinyl-album-cover" />
+        <VinylCover id={album.bvid} title={catalog.detail?.title || album.title} uploaderName={album.uploaderName} className="vinyl-album-cover" />
         <div>
           <h2>{vinylTitle(catalog.detail?.title || album.title)}</h2>
           <small>
@@ -343,7 +355,7 @@ function AlbumTracks({album, onBack, onPlay, records}: Readonly<{album: Collecti
   )
 }
 
-function VinylShelf({onClose, onPlay}: Readonly<{onClose: () => void; onPlay: (album: Collection) => void}>) {
+function VinylShelf({active, onClose, onPlay}: Readonly<{active: boolean; onClose: () => void; onPlay: (album: Collection) => void}>) {
   const {records, query: saved} = useShelf()
   const [input, setInput] = useState('')
   const [query, setQuery] = useState('')
@@ -360,113 +372,136 @@ function VinylShelf({onClose, onPlay}: Readonly<{onClose: () => void; onPlay: (a
     staleTime: 60_000
   })
   const items = [...new Map(result.data?.pages.flatMap(page => page.items).map(item => [item.bvid, item]) || []).values()]
+  const layer = useRef<HTMLElement>(null)
+  useOverlayDismiss(layer, active, onClose)
+  useLayoutEffect(() => {
+    const element = layer.current
+    if (!active || !element) return
+    const restore = focusReturn(document.activeElement as HTMLElement | null)
+    const onTab = (event: KeyboardEvent) => trapTab(event, element)
+    document.addEventListener('keydown', onTab, true)
+    element.querySelector<HTMLButtonElement>('header button')?.focus({preventScroll: true})
+    return () => {
+      document.removeEventListener('keydown', onTab, true)
+      restore()
+    }
+  }, [active])
   return (
-    <MobilePage title="唱片架" onBack={onClose} className="vinyl-page">
-      {selected ? (
-        <AlbumTracks album={selected} onBack={() => setSelected(undefined)} onPlay={onPlay} records={records} />
-      ) : (
-        <>
-          <form
-            className="vinyl-search-form"
-            onSubmit={event => {
-              event.preventDefault()
-              setQuery(input.trim())
-              ;(document.activeElement as HTMLElement | null)?.blur()
-            }}
-          >
-            <button type="submit" className="vinyl-icon" aria-label="搜索唱片">
-              <Search size={21} strokeWidth={1.5} />
-            </button>
-            <input
-              type="search"
-              placeholder="搜索唱片"
-              aria-label="搜索唱片关键词"
-              value={input}
-              onChange={event => {
-                setInput(event.target.value)
-                if (!event.target.value.trim()) setQuery('')
+    <PageFrame ref={layer} className="vinyl-page mobile-page vinyl-shelf-page" data-mobile-page role="dialog" aria-modal="true" aria-label="唱片架" data-vinyl-swipe-block={selected || removing ? '' : undefined}>
+      <header className="mobile-page-header">
+        <button type="button" aria-label="返回" onClick={onClose}>
+          <ChevronLeft size={24} />
+        </button>
+        <h2>唱片架</h2>
+        <div />
+      </header>
+      <div className="mobile-page-content">
+        {selected ? (
+          <AlbumTracks album={selected} onBack={() => setSelected(undefined)} onPlay={onPlay} records={records} />
+        ) : (
+          <>
+            <form
+              className="vinyl-search-form"
+              onSubmit={event => {
+                event.preventDefault()
+                setQuery(input.trim())
+                ;(document.activeElement as HTMLElement | null)?.blur()
               }}
-              autoComplete="off"
-            />
-            {input && (
-              <button
-                type="button"
-                className="vinyl-icon"
-                aria-label="清除搜索"
-                onClick={() => {
-                  setInput('')
-                  setQuery('')
-                }}
-              >
-                <X size={19} />
+            >
+              <button type="submit" className="vinyl-icon" aria-label="搜索唱片">
+                <Search size={21} strokeWidth={1.5} />
               </button>
-            )}
-          </form>
-          {query ? (
-            <section aria-label="搜索结果" className="vinyl-search-results">
-              {!inDesktopShell ? (
-                <p className="vinyl-empty">请在原生客户端搜索。</p>
-              ) : result.isLoading ? (
-                <p className="vinyl-empty">正在寻找唱片…</p>
-              ) : result.isError ? (
-                <p className="vinyl-error">{commandErrorMessage(result.error)}</p>
-              ) : !items.length ? (
-                <p className="vinyl-empty">没有找到唱片</p>
-              ) : (
-                items.map(item => {
-                  const album = albumFromSearch(item)
-                  return (
-                    <div key={item.bvid} className="vinyl-search-result">
-                      <button type="button" onClick={() => setSelected(album)} className="vinyl-result-main">
-                        <VinylCover id={album.bvid} className="vinyl-result-cover" />
-                        <span>
-                          <strong title={album.title}>{vinylTitle(album.title)}</strong>
-                          <small>
-                            {album.uploaderName} · {formatDuration(item.durationSeconds)}
-                          </small>
-                        </span>
-                      </button>
-                      <AlbumHeart album={album} />
-                    </div>
-                  )
-                })
-              )}
-              {result.hasNextPage && (
-                <button type="button" className="vinyl-load-more" disabled={result.isFetchingNextPage} onClick={() => void result.fetchNextPage()}>
-                  {result.isFetchingNextPage ? '正在加载…' : '加载更多'}
+              <input
+                type="search"
+                placeholder="搜索唱片"
+                aria-label="搜索唱片关键词"
+                value={input}
+                onChange={event => {
+                  setInput(event.target.value)
+                  if (!event.target.value.trim()) setQuery('')
+                }}
+                autoComplete="off"
+              />
+              {input && (
+                <button
+                  type="button"
+                  className="vinyl-icon"
+                  aria-label="清除搜索"
+                  onClick={() => {
+                    setInput('')
+                    setQuery('')
+                  }}
+                >
+                  <X size={19} />
                 </button>
               )}
-            </section>
-          ) : (
-            <section className="vinyl-shelf-grid" aria-label="收藏唱片">
-              {saved.isLoading && <p className="vinyl-empty">正在打开唱片架…</p>}
-              {saved.isError && (
-                <p className="vinyl-error" role="alert">
-                  {commandErrorMessage(saved.error)}
-                </p>
-              )}
-              {!saved.isLoading && !saved.isError && !records.length && (
-                <div className="vinyl-empty">
-                  <Disc size={42} strokeWidth={1} />
-                  <p>唱片架空空的</p>
-                  <small>搜索喜欢的唱片，点击爱心收藏。</small>
-                </div>
-              )}
-              {records.map(item => (
-                <ShelfRecord
-                  key={item.bvid}
-                  item={item}
-                  current={Boolean(current && (current.source.bvid === item.bvid || (current.sourceTitleContext?.season && `season:${current.sourceTitleContext.season.uploaderId}:${current.sourceTitleContext.season.id}` === item.bvid)))}
-                  onSelect={() => setSelected(item)}
-                  onRemove={() => setRemoving(item)}
-                />
-              ))}
-            </section>
-          )}
-          {removing && <CollectionRemovalDialog item={removing} onClose={() => setRemoving(undefined)} />}
-        </>
-      )}
-    </MobilePage>
+            </form>
+            {query ? (
+              <section aria-label="搜索结果" className="vinyl-search-results">
+                {!inDesktopShell ? (
+                  <p className="vinyl-empty">请在原生客户端搜索。</p>
+                ) : result.isLoading ? (
+                  <p className="vinyl-empty">正在寻找唱片…</p>
+                ) : result.isError ? (
+                  <p className="vinyl-error">{commandErrorMessage(result.error)}</p>
+                ) : !items.length ? (
+                  <p className="vinyl-empty">没有找到唱片</p>
+                ) : (
+                  items.map(item => {
+                    const album = albumFromSearch(item)
+                    return (
+                      <div key={item.bvid} className="vinyl-search-result">
+                        <button type="button" onClick={() => setSelected(album)} className="vinyl-result-main">
+                          <VinylCover id={album.bvid} title={album.title} uploaderName={album.uploaderName} className="vinyl-result-cover" />
+                          <span>
+                            <strong title={album.title}>{vinylTitle(album.title)}</strong>
+                            <small>
+                              {album.uploaderName} · {formatDuration(item.durationSeconds)}
+                            </small>
+                          </span>
+                        </button>
+                        <AlbumHeart album={album} />
+                      </div>
+                    )
+                  })
+                )}
+                {result.hasNextPage && (
+                  <button type="button" className="vinyl-load-more" disabled={result.isFetchingNextPage} onClick={() => void result.fetchNextPage()}>
+                    {result.isFetchingNextPage ? '正在加载…' : '加载更多'}
+                  </button>
+                )}
+              </section>
+            ) : (
+              <section className="vinyl-shelf-grid" aria-label="收藏唱片">
+                {saved.isLoading && <p className="vinyl-empty">正在打开唱片架…</p>}
+                {saved.isError && (
+                  <p className="vinyl-error" role="alert">
+                    {commandErrorMessage(saved.error)}
+                  </p>
+                )}
+                {!saved.isLoading && !saved.isError && !records.length && (
+                  <div className="vinyl-empty">
+                    <Disc size={42} strokeWidth={1} />
+                    <p>唱片架空空的</p>
+                    <small>搜索喜欢的唱片，点击爱心收藏。</small>
+                  </div>
+                )}
+                {records.map(item => (
+                  <ShelfRecord
+                    key={item.bvid}
+                    item={item}
+                    current={Boolean(current && (current.source.bvid === item.bvid || (current.sourceTitleContext?.season && `season:${current.sourceTitleContext.season.uploaderId}:${current.sourceTitleContext.season.id}` === item.bvid)))}
+                    onSelect={() => setSelected(item)}
+                    onRemove={() => setRemoving(item)}
+                  />
+                ))}
+              </section>
+            )}
+            {removing && <CollectionRemovalDialog item={removing} onClose={() => setRemoving(undefined)} />}
+          </>
+        )}
+      </div>
+    </PageFrame>
   )
 }
 
@@ -503,6 +538,14 @@ export function VinylApp() {
   const client = useQueryClient()
   const [selectedAlbum, setSelectedAlbum] = useState<Collection>()
   const foreground = useSyncExternalStore(subscribePageVisibility, pageVisible, pageVisible)
+  const [swipePreview, setSwipePreview] = useState(false)
+  const deckSide = page === 'shelf' ? 'shelf' : 'player'
+  const deck = useVinylHorizontalDeck({
+    side: deckSide,
+    enabled: foreground && (page === null || page === 'shelf'),
+    reveal: setSwipePreview,
+    commit: side => setPage(side === 'shelf' ? 'shelf' : null)
+  })
   useEffect(() => {
     void startPlaybackOnLaunch().catch(() => undefined)
     document.getElementById('app-bootstrap')?.remove()
@@ -517,29 +560,38 @@ export function VinylApp() {
   useVisibilityRules()
   return (
     <div className="vinyl-app">
-      <VinylPlayer
-        active={foreground && page === null}
-        selectedAlbum={selectedAlbum}
-        onShelf={() => setPage('shelf')}
-        onSettings={() => setPage('settings')}
-        onQueue={() => setPage('queue')}
-        onMatch={() => {
-          if (lyricTrack) {
-            setMatchingTrack(lyricTrack)
-            setPage('lyrics')
-          }
-        }}
-      />
-      {page === 'shelf' && (
-        <VinylShelf
-          key={epoch}
-          onClose={() => setPage(null)}
-          onPlay={album => {
-            setSelectedAlbum(album)
-            setPage(null)
-          }}
-        />
-      )}
+      <div className="vinyl-deck" ref={deck.deck} data-swipe-cover data-vinyl-side={deckSide} {...deck.handlers}>
+        <div className="vinyl-deck-track" ref={deck.track}>
+          <div className="vinyl-deck-pane" aria-hidden={deckSide === 'shelf' || undefined} inert={deckSide === 'shelf'}>
+            <VinylPlayer
+              active={foreground && page === null && !swipePreview}
+              selectedAlbum={selectedAlbum}
+              onShelf={() => deck.navigate('shelf')}
+              onSettings={() => setPage('settings')}
+              onQueue={() => setPage('queue')}
+              onMatch={() => {
+                if (lyricTrack) {
+                  setMatchingTrack(lyricTrack)
+                  setPage('lyrics')
+                }
+              }}
+            />
+          </div>
+          <div className="vinyl-deck-pane" aria-hidden={deckSide !== 'shelf' || undefined} inert={deckSide !== 'shelf'}>
+            {(page === 'shelf' || swipePreview) && (
+              <VinylShelf
+                key={epoch}
+                active={page === 'shelf'}
+                onClose={() => deck.navigate('player')}
+                onPlay={album => {
+                  setSelectedAlbum(album)
+                  deck.navigate('player')
+                }}
+              />
+            )}
+          </div>
+        </div>
+      </div>
       {page === 'lyrics' && matchingTrack && lyricTrack?.id === matchingTrack.id && (
         <TrackLyricsDialog
           key={`${epoch}:${matchingTrack.id}`}

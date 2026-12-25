@@ -1,14 +1,17 @@
-/** Original, locally drawn record sleeves. The stable collection ID selects
- * a palette and composition; no thumbnail fetching, image decoding or animation. */
+import {useId} from 'react'
+import {vinylTitle} from './vinylTitle'
+
+/** One period-inspired sleeve construction, varied only by subdued label ink.
+ * No fetched art, bitmap decoding, filters, animation, or physical protrusion. */
 const palettes = [
-  ['#eee7d6', '#242d35', '#bd664e', '#bd9b6b'],
-  ['#263f43', '#e4dec4', '#b67d51', '#92a9a1'],
-  ['#6e3034', '#ebdbbb', '#d09575', '#391f2c'],
-  ['#283b57', '#e3dbbd', '#a47d5c', '#8597aa'],
-  ['#b8ab8e', '#39483e', '#9a563e', '#ede4cf'],
-  ['#392e43', '#e2c6a1', '#a97779', '#696478'],
-  ['#aa7157', '#f3e6c7', '#343f45', '#d3a17c'],
-  ['#253a34', '#d8d9b4', '#c48c62', '#80937d']
+  ['#aa8452', '#563e2a', '#e7d2a1'],
+  ['#6b3433', '#3a1e24', '#dac3a1'],
+  ['#34494e', '#202e34', '#d4d9c9'],
+  ['#89764f', '#4e422e', '#ece0ba'],
+  ['#4b5141', '#30382d', '#ddd5b8'],
+  ['#55435a', '#342a3b', '#d7c7b6'],
+  ['#a79a81', '#6a6150', '#f1e7cc'],
+  ['#40566a', '#293943', '#dccfba']
 ] as const
 
 export function sleeveStyle(id: string) {
@@ -18,73 +21,91 @@ export function sleeveStyle(id: string) {
   return {palette: value % palettes.length, design: (value >>> 8) % 6}
 }
 
-export function VinylCover({id, className = '', current = false}: Readonly<{id: string; className?: string; current?: boolean}>) {
+const shortText = (text: string, max: number) => {
+  const values = Array.from(text.trim())
+  return values.length > max ? values.slice(0, max - 1).join('') + '…' : values.join('')
+}
+
+/** Local, display-only excerpt of actual supplied metadata. Never guess that
+ * an uploader is the recording artist, alter the full title, or query a source. */
+export function sleeveText(title: string, uploaderName: string) {
+  const clean = vinylTitle(title)
+    .replace(/^\s*[【\[][^】\]]{0,60}(?:无损|音质|Hi-Res|高清)[^】\]]{0,20}[】\]]\s*/iu, '')
+    .replace(/^(?:盘点|精选推荐|在[^《》]{0,18}(?:录音棚|录音室|音响)听)\s*/u, '')
+    .replace(/\s*#[^#]+/gu, '')
+    .trim()
+  const compact = clean || title.trim()
+  const leading = /^([\p{Script=Han}·]{2,7}?)(?=\s*(?:\d{1,4}首|热门|精选|经典|成名曲|金曲|[-–—·《（(]))/u.exec(compact)?.[1]
+  const quoted = /《([^《》]{1,20})》/u.exec(compact)?.[1]
+  const primary = shortText(leading || quoted || compact || uploaderName || '唱片', 6)
+  return {caption: shortText(compact || '唱片', 15), primary, creator: shortText(uploaderName, 7)}
+}
+
+const grooves = [25, 27, 29, 31, 33, 35, 37, 39, 41, 43, 45, 47, 49, 51]
+const paperLines = Array.from({length: 16}, (_, i) => i * 10 + 4)
+
+export function VinylCover({id, title = '', uploaderName = '', className = '', current = false}: Readonly<{id: string; title?: string; uploaderName?: string; className?: string; current?: boolean}>) {
   const {palette, design} = sleeveStyle(id)
-  const [background, ink, accent, secondary] = palettes[palette]
+  const [label, labelShade, lettering] = palettes[palette]
+  const text = sleeveText(title, uploaderName)
+  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '_')
+  const ref = (name: string) => `url(#${uid}-${name})`
   return (
     <span className={`vinyl-designed-cover ${className}`} aria-hidden="true" data-sleeve={`${palette}-${design}`}>
       <svg viewBox="0 0 160 160" width="160" height="160" role="presentation">
-        <rect width="160" height="160" fill={background} />
-        {design === 0 && (
-          <g>
-            <circle cx="108" cy="53" r="29" fill={accent} />
-            <path d="M0 111 Q46 40 100 104 T160 90 V160 H0Z" fill={ink} />
-            <path d="M0 135 Q41 69 91 127 T160 118 V160 H0Z" fill={secondary} />
-            <path d="M0 146 Q46 95 102 146 T160 137 V160 H0Z" fill={ink} opacity=".35" />
-          </g>
-        )}
-        {design === 1 && (
-          <g>
-            <rect x="22" y="22" width="116" height="116" rx="58" fill={ink} />
-            <path d="M80 24 A56 56 0 0 0 80 136Z" fill={secondary} />
-            <circle cx="80" cy="80" r="31" fill={accent} />
-            <circle cx="80" cy="80" r="8" fill={background} />
-            {[38, 45, 52].map(r => (
-              <circle key={r} cx="80" cy="80" r={r} fill="none" stroke={background} strokeWidth=".65" opacity=".35" />
-            ))}
-          </g>
-        )}
-        {design === 2 && (
-          <g>
-            <path d="M0 0 H86 L0 86Z" fill={ink} />
-            <path d="M160 0 V160 H42Z" fill={secondary} />
-            <path d="M0 110 L110 0 H147 L0 147Z" fill={accent} />
-            <circle cx="111" cy="112" r="25" fill={ink} />
-            <circle cx="111" cy="112" r="11" fill={background} />
-          </g>
-        )}
-        {design === 3 && (
-          <g>
-            <path d="M23 137V72a57 57 0 0 1 114 0v65Z" fill={ink} />
-            <path d="M37 137V76a43 43 0 0 1 86 0v61Z" fill={secondary} />
-            <path d="M52 137V82a28 28 0 0 1 56 0v55Z" fill={background} />
-            <circle cx="80" cy="78" r="18" fill={accent} />
-            <path d="M25 117 H135 M25 124 H135 M25 131 H135" stroke={ink} opacity=".55" fill="none" />
-          </g>
-        )}
-        {design === 4 && (
-          <g>
-            <circle cx="48" cy="63" r="47" fill={ink} />
-            <circle cx="112" cy="98" r="45" fill={accent} />
-            <circle cx="92" cy="60" r="36" fill={secondary} opacity=".94" />
-            <path d="M0 130 H160" stroke={ink} strokeWidth="2" opacity=".45" />
-            <path d="M0 136 H160" stroke={ink} strokeWidth=".8" opacity=".3" />
-          </g>
-        )}
-        {design === 5 && (
-          <g>
-            <path d="M0 36 C87 0 79 98 160 50 V0H0Z" fill={ink} />
-            <path d="M0 63 C79 10 78 117 160 66 V95C71 145 80 30 0 103Z" fill={secondary} />
-            <path d="M0 126 C86 65 88 169 160 114V160H0Z" fill={accent} />
-            <circle cx="104" cy="53" r="17" fill={background} />
-            <path d="M0 115C75 55 88 151 160 104" stroke={ink} strokeWidth="1.5" fill="none" opacity=".55" />
-          </g>
-        )}
-        <rect x="6" y="6" width="148" height="148" rx="1" stroke={ink} strokeWidth=".7" opacity=".32" fill="none" />
-        <g transform="translate(12 13)" fill="none" stroke={ink} opacity=".85">
-          <circle cx="5" cy="5" r="4.5" strokeWidth=".9" />
-          <circle cx="5" cy="5" r="1.1" strokeWidth=".8" />
+        <defs>
+          <linearGradient id={uid + '-paper'} x1="0" y1="0" x2=".93" y2="1">
+            <stop stopColor="#35312c" />
+            <stop offset=".36" stopColor="#292724" />
+            <stop offset="1" stopColor="#1d1e1f" />
+          </linearGradient>
+          <radialGradient id={uid + '-groove'} cx=".38" cy=".25" r=".85">
+            <stop stopColor="#343436" />
+            <stop offset=".53" stopColor="#15171a" />
+            <stop offset="1" stopColor="#070809" />
+          </radialGradient>
+          <radialGradient id={uid + '-label'} cx=".31" cy=".27" r=".86">
+            <stop stopColor={label} />
+            <stop offset=".76" stopColor={label} />
+            <stop offset="1" stopColor={labelShade} />
+          </radialGradient>
+          <linearGradient id={uid + '-light'} x1="0" y1="0" x2=".9" y2="1">
+            <stop stopColor="#fff" stopOpacity=".11" />
+            <stop offset=".36" stopColor="#fff" stopOpacity=".025" />
+            <stop offset=".51" stopColor="#000" stopOpacity="0" />
+            <stop offset=".8" stopColor="#000" stopOpacity=".22" />
+          </linearGradient>
+        </defs>
+        <rect width="160" height="160" rx="2" fill={ref('paper')} />
+        {paperLines.map((n, i) => (
+          <path key={i} d={`M3 ${n}H157`} stroke="#e2c89f" strokeWidth=".35" opacity=".028" />
+        ))}
+        <rect x="5.5" y="5.5" width="149" height="149" rx="1" fill="none" stroke="#8a785c" strokeOpacity=".4" strokeWidth=".65" />
+        <path d="M9 28V9h19M132 9h19v19M9 132v19h19M132 151h19v-19" fill="none" stroke="#bd9b6b" strokeWidth=".7" strokeOpacity=".42" />
+        <text x="80" y="21" textAnchor="middle" fill="#c3aa80" fontFamily="Songti SC, Georgia, serif" fontSize="7.5" opacity=".9">
+          {text.caption}
+        </text>
+        <circle cx="80" cy="82" r="54" fill="#0a0b0c" stroke="#847259" strokeOpacity=".5" strokeWidth=".8" />
+        <circle cx="80" cy="82" r="51.5" fill={ref('groove')} />
+        {grooves.map(r => (
+          <circle key={r} cx="80" cy="82" r={r} fill="none" stroke={r % 4 === 1 ? '#818183' : '#525457'} opacity={r % 4 === 1 ? '.28' : '.22'} strokeWidth=".57" />
+        ))}
+        <circle cx="80" cy="82" r="51" fill={ref('light')} />
+        <circle cx="80" cy="82" r="26.8" fill={ref('label')} stroke="#101012" strokeWidth=".75" />
+        <circle cx="80" cy="82" r="24.2" fill="none" stroke={lettering} strokeOpacity=".63" strokeWidth=".5" />
+        <circle cx="80" cy="82" r="21.9" fill="none" stroke={lettering} strokeOpacity=".26" strokeWidth=".35" />
+        <g fill={lettering} fontFamily="Songti SC, Georgia, serif" textAnchor="middle" opacity=".95">
+          <text x="80" y="75" fontSize="7.1" fontWeight="600">
+            {text.primary}
+          </text>
+          {text.creator && (
+            <text x="80" y="96" fontSize="5.7">
+              {text.creator}
+            </text>
+          )}
         </g>
+        <circle cx="80" cy="82" r="3.1" fill="#141517" stroke={lettering} strokeOpacity=".63" strokeWidth=".45" />
+        <path d="M36 144H124" stroke="#8c785b" strokeOpacity=".5" strokeWidth=".7" />
       </svg>
       {current && (
         <i className="vinyl-cover-playing">

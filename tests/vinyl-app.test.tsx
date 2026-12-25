@@ -103,7 +103,7 @@ vi.mock('../src/shared/Artwork', () => ({
 }))
 vi.mock('../src/shared/icons', () => {
   const Icon = () => <svg aria-hidden="true" />
-  return {Disc: Icon, Heart: Icon, Library: Icon, ListMusic: Icon, LoaderCircle: Icon, Pause: Icon, Play: Icon, Search: Icon, Settings: Icon, SkipBack: Icon, SkipForward: Icon, X: Icon}
+  return {ChevronLeft: Icon, Disc: Icon, Heart: Icon, Library: Icon, ListMusic: Icon, LoaderCircle: Icon, Pause: Icon, Play: Icon, Search: Icon, Settings: Icon, SkipBack: Icon, SkipForward: Icon, X: Icon}
 })
 vi.mock('../src/shared/VideoAccessBadge', () => ({VideoAccessBadge: () => null}))
 vi.mock('../src/shared/MobilePage', () => ({
@@ -115,6 +115,7 @@ vi.mock('../src/shared/MobilePage', () => ({
   )
 }))
 import {VinylApp} from '../src/features/vinyl/VinylApp'
+import {vinylDeckOffset, vinylDeckRelease} from '../src/features/vinyl/useVinylHorizontalDeck'
 afterEach(() => {
   cleanup()
   fixture.saved.length = 0
@@ -156,6 +157,8 @@ describe('BLMusicx personal shelf flow in the actual UI component (offline fixtu
     await waitFor(() => expect(container.querySelector('.vinyl-player')?.getAttribute('data-render-active')).toBe('true'))
     await waitFor(() => expect((screen.getByRole('button', {name: '收入唱片架'}) as HTMLButtonElement).disabled).toBe(false))
     expect(container.querySelector('.vinyl-record-label img, .vinyl-record-label.artwork')).toBeNull()
+    expect(container.querySelector('.vinyl-record.vinyl-spinning .vinyl-record-label-title')?.textContent).toBe('夜色微光')
+    expect(container.querySelector('.vinyl-record-label-creator')?.textContent).toBe('浅岛')
     const initialArtwork = fixture.artwork.mock.calls.length
     act(() => fixture.progress(3.25))
     expect(screen.getByText('进度 3.25')).toBeTruthy()
@@ -205,7 +208,7 @@ describe('BLMusicx personal shelf flow in the actual UI component (offline fixtu
     await within(shelf).findByRole('button', {name: '移出唱片架'})
     fireEvent.click(within(shelf).getByRole('button', {name: '清除搜索'}))
     const record = await within(shelf).findByRole('button', {name: fixture.album.title})
-    expect(within(record).getByText('浅岛 · 精选集')).toBeTruthy()
+    expect(record.querySelector('.vinyl-shelf-title')?.textContent?.trim()).toBe('浅岛 · 精选集')
     expect(record.querySelector('img')).toBeNull()
     expect(record.querySelector('.vinyl-designed-cover svg')).not.toBeNull()
     expect(record.querySelector('.vinyl-designed-cover')?.getAttribute('data-sleeve')).toMatch(/^\d-\d$/)
@@ -214,5 +217,113 @@ describe('BLMusicx personal shelf flow in the actual UI component (offline fixtu
     fireEvent.click(second)
     expect(fixture.state.playFromList).toHaveBeenCalledWith([fixture.song, fixture.second], fixture.second.id, expect.objectContaining({kind: 'video', collectionRef: fixture.album.bvid}), undefined, true)
     expect(screen.queryByRole('dialog', {name: '唱片架'})).toBeNull()
+  })
+})
+
+describe('finger-follow player/shelf navigation', () => {
+  function pointerEvent(target: Element, type: string, x: number, y: number) {
+    const event = new MouseEvent(type, {button: 0, clientX: x, clientY: y, bubbles: true, cancelable: true})
+    Object.defineProperties(event, {pointerId: {value: 1}, pointerType: {value: 'touch'}, isPrimary: {value: true}})
+    fireEvent(target, event)
+  }
+  function deckFixture() {
+    const {container} = mount()
+    const deck = container.querySelector<HTMLDivElement>('.vinyl-deck')!
+    const rail = deck.querySelector<HTMLDivElement>('.vinyl-deck-track')!
+    const stage = deck.querySelector<HTMLElement>('.vinyl-stage')!
+    vi.spyOn(deck, 'getBoundingClientRect').mockReturnValue({width: 390, height: 844, x: 0, y: 0, top: 0, left: 0, right: 390, bottom: 844, toJSON: () => ({})})
+    return {container, deck, rail, stage}
+  }
+  it('clamps the rail to the two pages and uses distance or a purposeful flick on release', () => {
+    expect(vinylDeckOffset('player', -91, 390)).toBe(-91)
+    expect(vinylDeckOffset('shelf', 91, 390)).toBe(-299)
+    expect(vinylDeckOffset('player', -900, 390)).toBe(-390)
+    expect(vinylDeckOffset('shelf', 900, 390)).toBe(0)
+    expect(vinylDeckRelease('player', -42, 300, 390)).toBe('player')
+    expect(vinylDeckRelease('player', -90, 300, 390)).toBe('shelf')
+    expect(vinylDeckRelease('shelf', 40, 50, 390)).toBe('player')
+    expect(vinylDeckRelease('shelf', -140, 100, 390)).toBe('shelf')
+  })
+  it('reveals the shelf as the finger moves, freezes player visuals, and swipes both ways', () => {
+    const {container, deck, rail, stage} = deckFixture()
+    pointerEvent(stage, 'pointerdown', 330, 300)
+    pointerEvent(stage, 'pointermove', 280, 301)
+    expect(rail.style.transform).toBe('translate3d(-50px,0,0)')
+    expect(container.querySelector('.vinyl-shelf-page')).not.toBeNull()
+    expect(screen.queryByRole('dialog', {name: '唱片架'})).toBeNull()
+    expect(container.querySelector('.vinyl-player')?.getAttribute('data-render-active')).toBe('false')
+    pointerEvent(deck, 'pointermove', 170, 300)
+    expect(rail.style.transform).toBe('translate3d(-160px,0,0)')
+    pointerEvent(deck, 'pointerup', 170, 300)
+    const shelf = screen.getByRole('dialog', {name: '唱片架'})
+    expect(deck.dataset.vinylSide).toBe('shelf')
+    expect(rail.style.transform).toBe('')
+    pointerEvent(shelf, 'pointerdown', 40, 300)
+    pointerEvent(shelf, 'pointermove', 160, 300)
+    expect(rail.style.transform).toBe('translate3d(-270px,0,0)')
+    pointerEvent(shelf, 'pointerup', 160, 300)
+    expect(deck.dataset.vinylSide).toBe('player')
+    expect(screen.queryByRole('dialog', {name: '唱片架'})).toBeNull()
+    expect(container.querySelector('.vinyl-player')?.getAttribute('data-render-active')).toBe('true')
+  })
+  it('returns to the same page after a short or cancelled drag; vertical and progress gestures stay local', () => {
+    const {container, deck, rail, stage} = deckFixture()
+    pointerEvent(stage, 'pointerdown', 300, 280)
+    pointerEvent(stage, 'pointermove', 284, 281)
+    expect(rail.style.transform).toBe('translate3d(-16px,0,0)')
+    pointerEvent(stage, 'pointerup', 284, 281)
+    expect(deck.dataset.vinylSide).toBe('player')
+    expect(rail.style.transform).toBe('')
+    expect(container.querySelector('.vinyl-shelf-page')).toBeNull()
+    pointerEvent(stage, 'pointerdown', 300, 280)
+    pointerEvent(stage, 'pointermove', 140, 281)
+    pointerEvent(stage, 'pointercancel', 140, 281)
+    expect(deck.dataset.vinylSide).toBe('player')
+    pointerEvent(stage, 'pointerdown', 300, 280)
+    pointerEvent(stage, 'pointermove', 290, 380)
+    expect(rail.style.transform).toBe('')
+    pointerEvent(stage, 'pointerup', 290, 380)
+    const seek = deck.querySelector('.vinyl-progress')!
+    pointerEvent(seek, 'pointerdown', 300, 280)
+    pointerEvent(seek, 'pointermove', 150, 280)
+    pointerEvent(seek, 'pointerup', 150, 280)
+    expect(deck.dataset.vinylSide).toBe('player')
+    expect(rail.style.transform).toBe('')
+    fireEvent.click(screen.getByRole('button', {name: '设置'}))
+    pointerEvent(stage, 'pointerdown', 300, 280)
+    pointerEvent(stage, 'pointermove', 100, 280)
+    pointerEvent(stage, 'pointerup', 100, 280)
+    expect(screen.getByRole('dialog', {name: '设置'})).toBeTruthy()
+    expect(rail.style.transform).toBe('')
+  })
+  it('does not select a shelf record after a rejected swipe; normal selection and nested album details are preserved', async () => {
+    fixture.saved.push(fixture.album)
+    const {deck, rail} = deckFixture()
+    fireEvent.click(screen.getByRole('button', {name: '唱片架'}))
+    const shelf = screen.getByRole('dialog', {name: '唱片架'})
+    const record = await within(shelf).findByRole('button', {name: fixture.album.title})
+    pointerEvent(record, 'pointerdown', 120, 300)
+    pointerEvent(record, 'pointermove', 137, 300)
+    expect(rail.style.transform).toBe('translate3d(-373px,0,0)')
+    pointerEvent(record, 'pointerup', 137, 300)
+    fireEvent.click(record, {detail: 1})
+    expect(within(shelf).queryByText('‹ 返回唱片架')).toBeNull()
+    pointerEvent(record, 'pointerdown', 120, 300)
+    pointerEvent(record, 'pointerup', 120, 300)
+    fireEvent.click(record, {detail: 1})
+    const details = shelf.querySelector('.vinyl-album-tracks')!
+    expect(details).toBeTruthy()
+    pointerEvent(details, 'pointerdown', 30, 300)
+    pointerEvent(details, 'pointermove', 190, 300)
+    pointerEvent(details, 'pointerup', 190, 300)
+    expect(deck.dataset.vinylSide).toBe('shelf')
+    expect(rail.style.transform).toBe('')
+    expect(within(shelf).getByText('‹ 返回唱片架')).toBeTruthy()
+    fireEvent.click(within(shelf).getByText('‹ 返回唱片架'))
+    const search = within(shelf).getByRole('searchbox')
+    pointerEvent(search, 'pointerdown', 30, 300)
+    pointerEvent(search, 'pointermove', 190, 300)
+    pointerEvent(search, 'pointerup', 190, 300)
+    expect(deck.dataset.vinylSide).toBe('shelf')
   })
 })

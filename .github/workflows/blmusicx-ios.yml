@@ -5,7 +5,7 @@ on:
       build_number:
         description: iOS build number
         type: number
-        default: 4
+        default: 5
   push:
     branches: [main]
     paths: ['.github/workflows/blmusicx-ios.yml']
@@ -13,14 +13,15 @@ permissions:
   contents: read
 concurrency:
   group: blmusicx-personal-ios
-  cancel-in-progress: false
+  # Only the explicitly requested final revision supersedes its unshipped build.
+  cancel-in-progress: ${{ github.event_name == 'push' && github.event.head_commit.message == 'Build BLMusicx final archival sleeves and interactive deck' }}
 jobs:
   ios:
-    if: ${{ github.repository == 'huangenxu-prog/BLMusicx' && (github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Build BLMusicx final local sleeves and lyric matching') }}
+    if: ${{ github.repository == 'huangenxu-prog/BLMusicx' && (github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Build BLMusicx final archival sleeves and interactive deck') }}
     runs-on: macos-15
     timeout-minutes: 55
     env:
-      BILIMUSIC_BUILD_NUMBER: ${{ inputs.build_number || 4 }}
+      BILIMUSIC_BUILD_NUMBER: ${{ inputs.build_number || 5 }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -44,7 +45,7 @@ jobs:
       - run: xcodebuild -version
       - run: brew install xcodegen libimobiledevice
       - run: pnpm install --frozen-lockfile
-      - name: Focused final sleeve and lyric matching validation
+      - name: Focused final sleeve, lyric matching and swipe validation
         run: |
           pnpm run build:plugin-sdk
           pnpm run build:plugin-ui
