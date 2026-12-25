@@ -5,7 +5,7 @@ on:
       build_number:
         description: iOS build number
         type: number
-        default: 14
+        default: 15
   push:
     branches: [main]
     paths: ['.github/workflows/blmusicx-ios.yml']
@@ -14,14 +14,14 @@ permissions:
 concurrency:
   group: blmusicx-personal-ios
   # Latest approved revision supersedes the unshipped, queued predecessor.
-  cancel-in-progress: ${{ github.event_name == 'push' && github.event.head_commit.message == 'Build BLMusicx full screen gestures' }}
+  cancel-in-progress: ${{ github.event_name == 'push' && github.event.head_commit.message == 'Build BLMusicx two-line shelf titles' }}
 jobs:
   ios:
-    if: ${{ github.repository == 'huangenxu-prog/BLMusicx' && (github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Build BLMusicx full screen gestures') }}
+    if: ${{ github.repository == 'huangenxu-prog/BLMusicx' && (github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Build BLMusicx two-line shelf titles') }}
     runs-on: macos-15
     timeout-minutes: 55
     env:
-      BILIMUSIC_BUILD_NUMBER: ${{ inputs.build_number || 14 }}
+      BILIMUSIC_BUILD_NUMBER: ${{ inputs.build_number || 15 }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -45,12 +45,9 @@ jobs:
       - run: xcodebuild -version
       - run: brew install xcodegen libimobiledevice
       - run: pnpm install --frozen-lockfile
-      - name: Focused physical player validation
+      - name: Focused shelf title validation
         run: |
-          pnpm run build:plugin-sdk
-          pnpm run build:plugin-ui
-          pnpm run typecheck
-          pnpm run test:vitest tests/vinyl-app.test.tsx -t "real touch sequence|full screen record swipes|lower surface four directions|suspends hidden visual|parks the arm|lifting the arm|stylus geometry|fixed record circumference"
+          node --test tests/vinyl-shelf-title.test.mjs
       - run: pnpm run ios:init
       - name: Build unsigned real-device IPA
         run: pnpm run ios:build

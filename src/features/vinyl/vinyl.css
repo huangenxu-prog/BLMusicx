@@ -82,7 +82,7 @@
 .vinyl-shelf-cover {width:100%;}
 .vinyl-cover-playing {position:absolute;right:8px;top:8px;display:grid;place-items:center;width:19px;height:19px;background:#111b;border-radius:50%;}
 .vinyl-cover-playing i {display:block;width:7px;height:7px;border-radius:50%;background:#f0c58a;}
-.vinyl-shelf-title {display:block;line-height:1.42;font-size:14px;font-weight:530;white-space:normal;overflow-wrap:anywhere;}
+.vinyl-shelf-title {display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;min-width:0;height:2.84em;line-height:1.42;font-size:14px;font-weight:530;white-space:normal;overflow-wrap:anywhere;}
 .vinyl-shelf-record small {display:block;margin-top:auto;color:var(--muted);font-size:12px;line-height:1.4;white-space:normal;overflow-wrap:anywhere;}
 .vinyl-result-main small {display:block;color:var(--muted);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .vinyl-search-result {min-width:0;display:flex;gap:8px;align-items:center;padding:13px 0;border-bottom:1px solid var(--line);}
