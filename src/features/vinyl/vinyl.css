@@ -106,8 +106,10 @@
 .vinyl-settings-card {background:#ffffff04;border:1px solid #ffffff0c;border-radius:15px;padding:15px 13px;margin-bottom:16px;}
 .vinyl-settings-card h3 {font-size:12px;color:var(--muted);font-weight:520;letter-spacing:.04em;margin:0 0 14px;}
 .vinyl-settings-about {font-size:12px;color:var(--muted);text-align:center;}
-.vinyl-queue .mobile-page-content {display:flex;flex-direction:column;}
-.vinyl-queue .queue-list {max-height:none;flex:1;}
+.vinyl-inline-queue {display:flex;flex:1;flex-direction:column;min-height:0;min-width:0;overflow:hidden;width:100%;touch-action:pan-y;}
+.vinyl-inline-queue .queue-list {max-height:none;min-height:0;flex:1;overflow-y:auto;overscroll-behavior:contain;padding:0;touch-action:pan-y;}
+.vinyl-inline-queue .queue-list strong {font-size:15px;}
+.vinyl-inline-queue .queue-list small {font-size:12px;}
 @media (max-height:700px) {.vinyl-player{gap:8px;padding-inline:22px;}.vinyl-stage{width:min(100%,39vh,438px);}.vinyl-lyrics{gap:5px;}.vinyl-lyrics span{font-size:16px;}.vinyl-lyrics .vinyl-lyric-current{font-size:19px;}.vinyl-transport{grid-template-columns:1fr 72px 1fr;}}
 @media (prefers-reduced-motion:reduce) {.vinyl-record,.vinyl-loading{animation:none;}.vinyl-arm-motion{transition:none;}}
 

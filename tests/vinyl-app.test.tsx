@@ -148,7 +148,11 @@ describe('BLMusicx personal shelf flow in the actual UI component (offline fixtu
     expect(screen.getByRole('button', {name: '播放队列'}).className).toContain('vinyl-pivot-queue')
     fireEvent.click(screen.getByRole('button', {name: '播放队列'}))
     expect(screen.getByText('队列列表')).toBeTruthy()
+    expect(screen.getByRole('region', {name: '播放队列'})).toBeTruthy()
+    expect(screen.queryByRole('dialog')).toBeNull()
     expect(screen.queryByText('加入歌单…')).toBeNull()
+    fireEvent.click(screen.getByRole('button', {name: '显示歌词'}))
+    expect(screen.queryByRole('region', {name: '播放队列'})).toBeNull()
   })
   it('suspends hidden visual progress and resumes at the real current time without repainting artwork', async () => {
     fixture.state.current = fixture.song
@@ -272,7 +276,15 @@ describe('BLMusicx personal shelf flow in the actual UI component (offline fixtu
     expect(fixture.state.previous).toHaveBeenCalledTimes(1)
     expect(fixture.state.toggle).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', {name: '播放队列'}))
-    expect(screen.getByRole('dialog', {name: '播放队列'})).toBeTruthy()
+    expect(screen.getByRole('region', {name: '播放队列'})).toBeTruthy()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(container.querySelector('.vinyl-player')?.getAttribute('data-render-active')).toBe('true')
+    expect(container.querySelector('.vinyl-lyrics')).toBeNull()
+    act(() => fixture.progress(101))
+    expect(container.querySelector('.vinyl-progress-ring')?.getAttribute('data-progress-seconds')).toBe('101')
+    fireEvent.click(screen.getByRole('button', {name: '显示歌词'}))
+    expect(container.querySelector('.vinyl-lyrics')).not.toBeNull()
+    expect(screen.queryByRole('region', {name: '播放队列'})).toBeNull()
   })
   it('uses the fixed record circumference as a separate seek surface and only commits on release', () => {
     const {container} = armSetup('playing', 50)

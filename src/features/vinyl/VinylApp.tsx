@@ -133,7 +133,8 @@ function VinylLyrics({track, active, onMatch}: Readonly<{track: Track | null; ac
   )
 }
 
-function VinylPlayer({onShelf, onSettings, onQueue, onMatch, selectedAlbum, active}: Readonly<{onShelf: () => void; onSettings: () => void; onQueue: () => void; onMatch: () => void; selectedAlbum?: Collection; active: boolean}>) {
+function VinylPlayer({onShelf, onSettings, onMatch, selectedAlbum, active}: Readonly<{onShelf: () => void; onSettings: () => void; onMatch: () => void; selectedAlbum?: Collection; active: boolean}>) {
+  const [queueOpen, setQueueOpen] = useState(false)
   const track = usePlayerStore(s => s.current)
   const status = usePlayerStore(s => s.status)
   const error = usePlayerStore(s => s.error)
@@ -170,7 +171,7 @@ function VinylPlayer({onShelf, onSettings, onQueue, onMatch, selectedAlbum, acti
         </div>
         <VinylProgressRing active={active} />
         <VinylTonearm active={active} />
-        <button type="button" className="vinyl-pivot-queue" aria-label="播放队列" onClick={onQueue} />
+        <button type="button" className="vinyl-pivot-queue" aria-label={queueOpen ? '显示歌词' : '播放队列'} aria-pressed={queueOpen} onClick={() => setQueueOpen(value => !value)} />
       </div>
       <div className="vinyl-main-meta">
         <div className="vinyl-song-text">
@@ -180,7 +181,15 @@ function VinylPlayer({onShelf, onSettings, onQueue, onMatch, selectedAlbum, acti
         <PlaybackModeButton />
         {album && <AlbumHeart key={album.bvid} album={album} />}
       </div>
-      <VinylLyrics track={track} active={active} onMatch={onMatch} />
+      {queueOpen ? (
+        <section className="vinyl-inline-queue" aria-label="播放队列">
+          <QueuePlaylistActions.Provider value={false}>
+            <QueueList open={active} visible={active} sorting={false} locateHost={null} />
+          </QueuePlaylistActions.Provider>
+        </section>
+      ) : (
+        <VinylLyrics track={track} active={active} onMatch={onMatch} />
+      )}
       {error && (
         <div className="vinyl-error">
           <PlaybackErrorText issue={error} />
@@ -460,7 +469,7 @@ function VinylSettings({onClose}: Readonly<{onClose: () => void}>) {
  * account boundaries keep ownership; this is strictly the presentation layer. */
 export function VinylApp() {
   const epoch = useSyncExternalStore(subscribeAccount, accountEpoch, accountEpoch)
-  const [page, setPage] = useState<'shelf' | 'settings' | 'queue' | 'lyrics' | null>(null)
+  const [page, setPage] = useState<'shelf' | 'settings' | 'lyrics' | null>(null)
   const lyricTrack = usePlayerStore(s => s.current)
   const [matchingTrack, setMatchingTrack] = useState<Track>()
   const client = useQueryClient()
@@ -485,7 +494,6 @@ export function VinylApp() {
         selectedAlbum={selectedAlbum}
         onShelf={() => setPage('shelf')}
         onSettings={() => setPage('settings')}
-        onQueue={() => setPage('queue')}
         onMatch={() => {
           if (lyricTrack) {
             setMatchingTrack(lyricTrack)
@@ -518,13 +526,6 @@ export function VinylApp() {
         />
       )}
       {page === 'settings' && <VinylSettings onClose={() => setPage(null)} />}
-      {page === 'queue' && (
-        <MobilePage title="播放队列" className="vinyl-page vinyl-queue" onBack={() => setPage(null)}>
-          <QueuePlaylistActions.Provider value={false}>
-            <QueueList open visible sorting={false} locateHost={null} />
-          </QueuePlaylistActions.Provider>
-        </MobilePage>
-      )}
     </div>
   )
 }
