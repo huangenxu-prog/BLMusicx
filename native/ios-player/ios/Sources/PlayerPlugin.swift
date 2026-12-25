@@ -294,9 +294,7 @@ class PlayerPlugin: Plugin {
     private let notificationLyrics = NotificationLyrics()
     private weak var webview: WKWebView?
     private var neteaseLogin: NeteaseLoginViewController?
-    private let artworkCache = NSCache<NSString, UIImage>()
-    private var artworkTask: URLSessionDataTask?
-    private var artworkURL: String?
+    private var artworkPalette: Int?
     private var artwork: MPMediaItemArtwork?
     private var nowPlayingScheduled = false
     private var lastNowPlayingAt: TimeInterval = 0
@@ -1596,9 +1594,7 @@ class PlayerPlugin: Plugin {
         tracks = []
         expandedEntries = [:]
         endBackgroundTask()
-        artworkTask?.cancel()
-        artworkTask = nil
-        artworkURL = nil
+        artworkPalette = nil
         artwork = nil
         systemMedia.info.nowPlayingInfo = nil
         updateRemoteTrackCommands()
@@ -1885,43 +1881,18 @@ class PlayerPlugin: Plugin {
     }
 
     private func prepareArtwork(for track: QueueTrack?) {
-        let value = track?.coverUrl?.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let value, !value.isEmpty, let url = URL(string: value),
-              ["http", "https"].contains(url.scheme?.lowercased() ?? "")
-        else {
-            artworkTask?.cancel()
-            artworkTask = nil
-            artworkURL = nil
+        guard let track else {
+            artworkPalette = nil
             artwork = nil
             nowPlaying()
             return
         }
-        guard artworkURL != value else { return }
-        artworkTask?.cancel()
-        artworkTask = nil
-        artworkURL = value
-        artwork = nil
-        if let cached = artworkCache.object(forKey: value as NSString) {
-            installArtwork(cached, url: value)
-            return
-        }
-        var request = URLRequest(url: url, cachePolicy: .returnCacheDataElseLoad, timeoutInterval: 12)
-        request.setValue("https://www.bilibili.com/", forHTTPHeaderField: "Referer")
-        request.setValue("Mozilla/5.0 BiliMusic/iOS", forHTTPHeaderField: "User-Agent")
-        artworkTask = URLSession.shared.dataTask(with: request) { [weak self] data, _, _ in
-            guard let self, self.artworkURL == value, let data, let image = UIImage(data: data) else { return }
-            self.artworkCache.setObject(image, forKey: value as NSString)
-            DispatchQueue.main.async {
-                if self.artworkURL == value {
-                    self.installArtwork(image, url: value)
-                }
-            }
-        }
-        artworkTask?.resume()
-    }
-
-    private func installArtwork(_ image: UIImage, url: String) {
-        guard artworkURL == url else { return }
+        // Same album palette as the local vinyl sleeves. Do not download a video
+        // thumbnail for the system media card, even during autonomous playback.
+        let palette = VinylSystemArtwork.paletteIndex(for: track.source.bvid)
+        guard artworkPalette != palette || artwork == nil else { return }
+        let image = VinylSystemArtwork.render(palette: palette)
+        artworkPalette = palette
         artwork = MPMediaItemArtwork(boundsSize: image.size) { _ in image }
         nowPlaying()
     }

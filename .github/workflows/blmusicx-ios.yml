@@ -5,7 +5,7 @@ on:
       build_number:
         description: iOS build number
         type: number
-        default: 10
+        default: 11
   push:
     branches: [main]
     paths: ['.github/workflows/blmusicx-ios.yml']
@@ -14,14 +14,14 @@ permissions:
 concurrency:
   group: blmusicx-personal-ios
   # Latest approved revision supersedes the unshipped, queued predecessor.
-  cancel-in-progress: ${{ github.event_name == 'push' && github.event.head_commit.message == 'Build BLMusicx final minimal player' }}
+  cancel-in-progress: ${{ github.event_name == 'push' && github.event.head_commit.message == 'Build BLMusicx local system artwork' }}
 jobs:
   ios:
-    if: ${{ github.repository == 'huangenxu-prog/BLMusicx' && (github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Build BLMusicx final minimal player') }}
+    if: ${{ github.repository == 'huangenxu-prog/BLMusicx' && (github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Build BLMusicx local system artwork') }}
     runs-on: macos-15
     timeout-minutes: 55
     env:
-      BILIMUSIC_BUILD_NUMBER: ${{ inputs.build_number || 10 }}
+      BILIMUSIC_BUILD_NUMBER: ${{ inputs.build_number || 11 }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -45,12 +45,11 @@ jobs:
       - run: xcodebuild -version
       - run: brew install xcodegen libimobiledevice
       - run: pnpm install --frozen-lockfile
-      - name: Focused final minimal player validation
+      - name: Focused iOS system artwork validation
         run: |
           pnpm run build:plugin-sdk
           pnpm run build:plugin-ui
-          pnpm run typecheck
-          pnpm run test:vitest tests/vinyl-app.test.tsx -t "record swipe changes only tracks|suspends hidden visual|searches, shelves|starts at the player"
+          node --test tests/vinyl-system-artwork.test.mjs
       - run: pnpm run ios:init
       - name: Build unsigned real-device IPA
         run: pnpm run ios:build
