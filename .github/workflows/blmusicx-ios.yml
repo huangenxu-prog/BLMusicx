@@ -1,0 +1,64 @@
+name: BLMusicx personal iOS build
+on:
+  workflow_dispatch:
+    inputs:
+      build_number:
+        description: iOS build number
+        type: number
+        default: 2
+  push:
+    branches: [main]
+    paths: ['.github/workflows/blmusicx-ios.yml']
+permissions:
+  contents: read
+concurrency:
+  group: blmusicx-personal-ios
+  cancel-in-progress: false
+jobs:
+  ios:
+    if: ${{ github.repository == 'huangenxu-prog/BLMusicx' && (github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Optimize BLMusicx visible-only player rendering and build') }}
+    runs-on: macos-15
+    timeout-minutes: 55
+    env:
+      BILIMUSIC_BUILD_NUMBER: ${{ inputs.build_number || 2 }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.25.1
+          run_install: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          key: blmusicx-ios-device
+          cache-on-failure: true
+      - run: xcodebuild -version
+      - run: brew install xcodegen libimobiledevice
+      - run: pnpm install --frozen-lockfile
+      - name: Focused personal interface and power lifecycle validation
+        run: |
+          pnpm run build:plugin-sdk
+          pnpm run build:plugin-ui
+          pnpm run typecheck
+          pnpm run test:vitest tests/vinyl-title.test.ts tests/vinyl-app.test.tsx
+      - run: pnpm run ios:init
+      - name: Build unsigned real-device IPA
+        run: pnpm run ios:build
+      - run: node scripts/verify-frontend-build.mjs dist standard safari13 ios
+      - run: node scripts/ios-verify-acl.mjs
+      - uses: actions/upload-artifact@v6
+        with:
+          name: BLMusicx-iOS-arm64-unsigned
+          path: |
+            src-tauri/target/ios-unsigned/*
+            dist/frontend-build.json
+          if-no-files-found: error

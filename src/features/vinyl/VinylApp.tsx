@@ -5,9 +5,10 @@ import {MobilePage} from '../../shared/MobilePage'
 import {Artwork} from '../../shared/Artwork'
 import {QueueList} from '../player/QueueList'
 import {PlaybackModeButton} from '../player/PlaybackModeButton'
-import {PlayerProgress} from '../player/PlayerProgress'
+import {PlaybackProgressBar} from '../player/PlayerProgress'
+import {currentPlaybackSessionKey, playbackSessionKey} from '../player/playbackSession'
 import {PlaybackErrorText} from '../player/PlaybackError'
-import {startPlaybackOnLaunch, reloadCurrentAudioSource, usePlayerStore} from '../player/playerStore'
+import {startPlaybackOnLaunch, reloadCurrentAudioSource, logicalPlaybackIdentity, usePlayerStore} from '../player/playerStore'
 import {connectMediaSession} from '../player/mediaSession'
 import {useCollectionCatalog} from '../collections/useCollectionCatalog'
 import {CollectionRemovalDialog} from '../collections/CollectionRemovalDialog'
@@ -24,13 +25,22 @@ import {changeCollection, listCollections, type Collection} from '../../services
 import {commandErrorMessage, getStoredLyrics, inDesktopShell, searchBilibili} from '../../services/desktopApi'
 import {canManageVisibility, projectVisibility, videoScope} from '../../domain/contentVisibility'
 import {useVisibilityRules} from '../../services/contentVisibility'
-import {floatingLinePair, storedLyricLines} from '../../domain/lyricTimeline'
+import {lyricAt, storedLyricLines} from '../../domain/lyricTimeline'
 import {retryOnceUnlessBiliPaused} from '../../services/biliRequestStatus'
 import {trackSubtitle} from '../../domain/sourceTitle'
 import type {BiliSearchItem} from '../../domain/bilibili'
 import type {Track} from '../../domain/track'
 import {vinylTitle} from './vinylTitle'
 import './vinyl.css'
+
+function subscribePageVisibility(change: () => void) {
+  document.addEventListener('visibilitychange', change)
+  return () => document.removeEventListener('visibilitychange', change)
+}
+const pageVisible = () => !document.hidden
+const noProgressSubscription = () => () => undefined
+const progressSnapshot = () => usePlayerStore.getState().progressSeconds
+const wholeSecondSnapshot = () => Math.floor(progressSnapshot())
 
 function subscribeAccount(change: () => void) {
   window.addEventListener('bilimusic-account-changing', change)
@@ -120,7 +130,21 @@ function Tonearm({progress, playing}: Readonly<{progress: number; playing: boole
   )
 }
 
-function VinylLyrics({track, seconds}: Readonly<{track: Track | null; seconds: number}>) {
+function VinylTonearm({active, playing}: Readonly<{active: boolean; playing: boolean}>) {
+  const duration = usePlayerStore(s => s.durationSeconds)
+  const seconds = useSyncExternalStore(active ? usePlayerStore.subscribe : noProgressSubscription, wholeSecondSnapshot)
+  return <Tonearm progress={duration > 0 ? seconds / duration : 0} playing={playing} />
+}
+
+function VinylProgress({active}: Readonly<{active: boolean}>) {
+  const position = useSyncExternalStore(active ? usePlayerStore.subscribe : noProgressSubscription, progressSnapshot)
+  const duration = usePlayerStore(s => s.durationSeconds)
+  const id = usePlayerStore(s => s.current?.id)
+  const sessionKey = usePlayerStore(s => playbackSessionKey(logicalPlaybackIdentity(), s))
+  return <PlaybackProgressBar position={position} duration={duration} trackId={id} sessionKey={sessionKey} getSessionKey={currentPlaybackSessionKey} onSeek={seconds => usePlayerStore.getState().seek(seconds)} />
+}
+
+function VinylLyrics({track, active}: Readonly<{track: Track | null; active: boolean}>) {
   const client = useQueryClient()
   const result = useQuery({queryKey: accountQueryKey('vinyl-lyrics', track?.id), queryFn: () => getStoredLyrics(track!.id), enabled: !!track && inDesktopShell, retry: false})
   const saved = result.data
@@ -132,20 +156,19 @@ function VinylLyrics({track, seconds}: Readonly<{track: Track | null; seconds: n
     window.addEventListener('bilimusic-lyrics-updated', refresh)
     return () => window.removeEventListener('bilimusic-lyrics-updated', refresh)
   }, [client, track?.id])
-  const pair = floatingLinePair(lines, seconds * 1000 - (saved?.biasMs || 0))
+  // Only the actual lyric index is reactive, not every fractional playback tick.
+  const index = useSyncExternalStore(active ? usePlayerStore.subscribe : noProgressSubscription, () => Math.max(0, lyricAt(lines, progressSnapshot() * 1000 - (saved?.biasMs || 0))))
   return (
     <div className="vinyl-lyrics" aria-label="当前歌词">
-      <p>{pair.line?.text || (track ? '暂无歌词' : '选一张喜欢的唱片')}</p>
-      <p>{pair.next?.text || '\u00a0'}</p>
+      <p>{lines[index]?.text || (track ? '暂无歌词' : '选一张喜欢的唱片')}</p>
+      <p>{lines[index + 1]?.text || '\u00a0'}</p>
     </div>
   )
 }
 
-function VinylPlayer({onShelf, onSettings, onQueue, selectedAlbum}: Readonly<{onShelf: () => void; onSettings: () => void; onQueue: () => void; selectedAlbum?: Collection}>) {
+function VinylPlayer({onShelf, onSettings, onQueue, selectedAlbum, active}: Readonly<{onShelf: () => void; onSettings: () => void; onQueue: () => void; selectedAlbum?: Collection; active: boolean}>) {
   const track = usePlayerStore(s => s.current)
   const status = usePlayerStore(s => s.status)
-  const seconds = usePlayerStore(s => s.progressSeconds)
-  const duration = usePlayerStore(s => s.durationSeconds)
   const error = usePlayerStore(s => s.error)
   const reference = usePlayerStore(s => s.queueSource?.collectionRef)
   const {records} = useShelf()
@@ -154,7 +177,7 @@ function VinylPlayer({onShelf, onSettings, onQueue, selectedAlbum}: Readonly<{on
   const playing = status === 'playing'
   const busy = status === 'resolving' || status === 'buffering'
   return (
-    <main className="vinyl-player">
+    <main className="vinyl-player" data-render-active={active}>
       <header className="vinyl-header">
         <button type="button" className="vinyl-glass vinyl-icon" aria-label="唱片架" onClick={onShelf}>
           <Library size={23} strokeWidth={1.5} />
@@ -169,7 +192,7 @@ function VinylPlayer({onShelf, onSettings, onQueue, selectedAlbum}: Readonly<{on
           <Artwork src={album?.coverUrl || track?.coverUrl} className="vinyl-record-label" fallback={<Disc size={40} strokeWidth={1} />} />
           <i className="vinyl-record-spindle" />
         </div>
-        <Tonearm progress={duration > 0 ? seconds / duration : 0} playing={playing} />
+        <VinylTonearm active={active} playing={playing} />
       </div>
       <div className="vinyl-main-meta">
         <div className="vinyl-song-text">
@@ -178,14 +201,14 @@ function VinylPlayer({onShelf, onSettings, onQueue, selectedAlbum}: Readonly<{on
         </div>
         {album && <AlbumHeart key={album.bvid} album={album} />}
       </div>
-      <VinylLyrics track={track} seconds={seconds} />
+      <VinylLyrics track={track} active={active} />
       {error && (
         <div className="vinyl-error">
           <PlaybackErrorText issue={error} />
         </div>
       )}
       <div className="vinyl-progress">
-        <PlayerProgress />
+        <VinylProgress active={active} />
       </div>
       <div className="vinyl-transport">
         <button className="vinyl-icon" aria-label="上一首" disabled={!track} onClick={() => void usePlayerStore.getState().previous()}>
@@ -470,6 +493,7 @@ export function VinylApp() {
   const epoch = useSyncExternalStore(subscribeAccount, accountEpoch, accountEpoch)
   const [page, setPage] = useState<'shelf' | 'settings' | 'queue' | null>(null)
   const [selectedAlbum, setSelectedAlbum] = useState<Collection>()
+  const foreground = useSyncExternalStore(subscribePageVisibility, pageVisible, pageVisible)
   useEffect(() => {
     void startPlaybackOnLaunch().catch(() => undefined)
     document.getElementById('app-bootstrap')?.remove()
@@ -478,7 +502,7 @@ export function VinylApp() {
   useVisibilityRules()
   return (
     <div className="vinyl-app">
-      <VinylPlayer selectedAlbum={selectedAlbum} onShelf={() => setPage('shelf')} onSettings={() => setPage('settings')} onQueue={() => setPage('queue')} />
+      <VinylPlayer active={foreground && page === null} selectedAlbum={selectedAlbum} onShelf={() => setPage('shelf')} onSettings={() => setPage('settings')} onQueue={() => setPage('queue')} />
       {page === 'shelf' && (
         <VinylShelf
           key={epoch}

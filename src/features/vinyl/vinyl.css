@@ -97,3 +97,7 @@
 .vinyl-queue .queue-list {max-height:none;flex:1;}
 @media (max-height:700px) {.vinyl-player{gap:8px;padding-inline:22px;}.vinyl-stage{width:min(100%,39vh,438px);}.vinyl-lyrics{min-height:42px;}.vinyl-lyrics p{font-size:14px;}.vinyl-transport{grid-template-columns:1fr 72px 1fr;}}
 @media (prefers-reduced-motion:reduce) {.vinyl-record,.vinyl-loading{animation:none;}.vinyl-arm-motion{transition:none;}}
+
+/* A fully covered or background player must not animate or continuously repaint. */
+.vinyl-player[data-render-active="false"] .vinyl-record,.vinyl-player[data-render-active="false"] .vinyl-loading {animation-play-state:paused;}
+.vinyl-player[data-render-active="false"] .vinyl-arm-motion {transition:none;}
