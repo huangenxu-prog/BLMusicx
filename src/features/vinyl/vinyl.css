@@ -49,10 +49,10 @@
 .vinyl-song-text h2 {margin:0 0 5px;font-size:clamp(22px,6vw,31px);font-weight:620;line-height:1.24;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .vinyl-song-text p {margin:0;color:var(--muted);font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .vinyl-heart[aria-pressed=true] {color:var(--cyan);}
-.vinyl-lyrics {min-width:0;min-height:0;flex:1;display:flex;flex-direction:column;justify-content:center;gap:clamp(7px,1.5vh,16px);text-align:left;padding:8px 0 12px;border:0;background:none;cursor:pointer;overflow:hidden;}
-.vinyl-lyrics span {display:block;font-size:clamp(15px,4.2vw,18px);font-weight:450;line-height:1.45;max-height:2.9em;overflow:hidden;overflow-wrap:anywhere;}
+.vinyl-lyrics {min-width:0;min-height:0;flex:1;display:flex;flex-direction:column;justify-content:center;gap:clamp(7px,1.5vh,16px);text-align:center;padding:8px 0 12px;border:0;background:none;cursor:pointer;overflow:hidden;}
+.vinyl-lyrics span {display:block;font-size:clamp(17px,5vw,21px);font-weight:450;line-height:1.4;max-height:2.9em;overflow:hidden;overflow-wrap:anywhere;}
 .vinyl-lyrics .vinyl-lyric-neighbor {color:var(--muted);opacity:.7;}
-.vinyl-lyrics .vinyl-lyric-current {color:#f2d6ad;font-size:clamp(17px,4.9vw,21px);font-weight:600;}
+.vinyl-lyrics .vinyl-lyric-current {color:#f2d6ad;font-size:clamp(20px,5.8vw,24px);font-weight:600;}
 .vinyl-progress-ring {position:absolute;inset:0;width:100%;height:100%;pointer-events:none;touch-action:none;}
 .vinyl-ring-grip {pointer-events:stroke;touch-action:none;cursor:crosshair;}
 .vinyl-ring-grip:focus-visible {outline:2px solid var(--cyan);outline-offset:-3px;}
@@ -108,7 +108,7 @@
 .vinyl-settings-about {font-size:12px;color:var(--muted);text-align:center;}
 .vinyl-queue .mobile-page-content {display:flex;flex-direction:column;}
 .vinyl-queue .queue-list {max-height:none;flex:1;}
-@media (max-height:700px) {.vinyl-player{gap:8px;padding-inline:22px;}.vinyl-stage{width:min(100%,39vh,438px);}.vinyl-lyrics{gap:5px;}.vinyl-lyrics span{font-size:14px;}.vinyl-transport{grid-template-columns:1fr 72px 1fr;}}
+@media (max-height:700px) {.vinyl-player{gap:8px;padding-inline:22px;}.vinyl-stage{width:min(100%,39vh,438px);}.vinyl-lyrics{gap:5px;}.vinyl-lyrics span{font-size:16px;}.vinyl-lyrics .vinyl-lyric-current{font-size:19px;}.vinyl-transport{grid-template-columns:1fr 72px 1fr;}}
 @media (prefers-reduced-motion:reduce) {.vinyl-record,.vinyl-loading{animation:none;}.vinyl-arm-motion{transition:none;}}
 
 /* A fully covered or background player must not animate or continuously repaint. */
