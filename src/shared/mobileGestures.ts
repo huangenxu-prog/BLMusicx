@@ -233,7 +233,9 @@ export function installMobileGestures() {
       if (!(target instanceof Element) || isNativeTextInteraction(target) || target.closest(`${directControls},[inert],.dialog-scroll-layer`)) return
       const touch = event.touches[0]
       const fromEdge = isIOS && touch.clientX < 24
-      const edgeSurface = fromEdge ? target.closest<HTMLElement>('[data-edge-back]') : null
+      // BLMusicx's two top-level accessory pages explicitly opt into a
+      // full-width interactive back swipe; all other routes remain edge-only.
+      const edgeSurface = fromEdge ? target.closest<HTMLElement>('[data-edge-back]') : isIOS ? target.closest<HTMLElement>('[data-edge-back].vinyl-full-back') : null
       const canPop = edgeSurface && (!edgeSurface.matches('[data-mobile-page]') || isTopOverlay(edgeSurface))
       const tabs = target.closest<HTMLElement>('[data-swipe-tabs]') ?? target.closest<HTMLElement>('[data-main-swipe]')?.querySelector<HTMLElement>('[data-swipe-tabs]')
       const usableTabs = tabs && !horizontallyScrollable(target, tabs) ? tabs : null
@@ -270,7 +272,7 @@ export function installMobileGestures() {
       if (press.direction === 'pending' || press.direction === 'vertical') return
       if (!press.dragging) {
         if (press.fallbackBack && press.direction === 'edge' && dx > 0 && event.cancelable) event.preventDefault()
-        const back = Boolean(press.edge && press.direction === 'edge' && dx > 0)
+        const back = Boolean(press.edge && dx > 0 && (press.direction === 'edge' || (press.direction === 'horizontal' && press.edge.matches('.vinyl-full-back'))))
         const owner = back ? press.edge : press.tabs
         if (!owner?.isConnected || owner.matches('[data-swipe-settling],[data-page-closing]')) return
         const track = back ? (owner.querySelector<HTMLElement>(':scope > [data-edge-track]') ?? owner) : owner.querySelector<HTMLElement>(':scope > [data-swipe-track]')

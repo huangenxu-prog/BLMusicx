@@ -616,6 +616,114 @@ test('iOS left-edge swipe returns to previous tab before popping the page', asyn
   }
 })
 
+test('BLMusicx opt-in pages accept full-width right back swipe only', async () => {
+  const {installMobileGestures: installIOSGestures} = await load('src/shared/mobileGestures.ts', [
+    {
+      name: 'ios-platform',
+      setup(builder) {
+        builder.onResolve({filter: /^\.\.\/services\/platform$/}, () => ({path: 'ios', namespace: 'test'}))
+        builder.onLoad({filter: /.*/, namespace: 'test'}, () => ({contents: 'export const isMobile=true, isIOS=true'}))
+      }
+    }
+  ])
+  class Surface extends EventTarget {
+    attributes = new Set()
+    style = {
+      transform: '',
+      props: {},
+      getPropertyValue: k => this.style.props[k] || '1',
+      setProperty: (k, v) => {
+        this.style.props[k] = v
+      },
+      removeProperty: k => {
+        delete this.style.props[k]
+        this.style[k] = ''
+      }
+    }
+    isConnected = true
+    width = 393
+    dataset = {stageRoute: 'creator'}
+    getBoundingClientRect() {
+      return {width: this.width}
+    }
+    hasAttribute(name) {
+      return this.attributes.has(name)
+    }
+    setAttribute(name) {
+      this.attributes.add(name)
+    }
+    removeAttribute(name) {
+      this.attributes.delete(name)
+    }
+    matches(selector) {
+      return selector === '.vinyl-full-back' && this.attributes.has('vinyl-full-back')
+    }
+  }
+  const page = new Surface()
+  const pageTrack = new Surface()
+  page.querySelector = () => pageTrack
+  page.setAttribute('vinyl-full-back')
+  const pager = new Surface()
+  const tabTrack = new Surface()
+  pager.querySelector = selector => (selector.includes('track') ? tabTrack : null)
+  pager.setAttribute('data-swipe-previous')
+  const row = Object.assign(new Surface(), {
+    closest: selector => (selector === '[data-edge-back]' || (selector === '[data-edge-back].vinyl-full-back' && page.hasAttribute('vinyl-full-back')) ? page : null)
+  })
+  const doc = new EventTarget()
+  const win = Object.assign(new EventTarget(), {
+    innerWidth: 393,
+    matchMedia: () => Object.assign(new EventTarget(), {matches: true})
+  })
+  const events = []
+  pager.addEventListener('bilimusic-tab-swipe', event => events.push(`tab:${event.detail}`))
+  win.addEventListener('bilimusic-back', () => events.push('back'))
+  const original = {}
+  for (const [key, value] of Object.entries({
+    document: doc,
+    Element: Surface,
+    window: win,
+    requestAnimationFrame: cb => {
+      cb(0)
+      return 0
+    },
+    cancelAnimationFrame: () => {}
+  })) {
+    original[key] = globalThis[key]
+    globalThis[key] = value
+  }
+  const swipe = (x0, x1, y1 = 260) => {
+    for (const [type, x, timeStamp] of [
+      ['touchstart', x0, 0],
+      ['touchmove', x1, 40],
+      ['touchend', x1, 80]
+    ]) {
+      const point = {clientX: x, clientY: type === 'touchstart' ? 260 : y1}
+      const event = new Event(type, {cancelable: true})
+      Object.defineProperties(event, {
+        target: {value: row},
+        touches: {value: [point]},
+        changedTouches: {value: [point]},
+        timeStamp: {value: timeStamp}
+      })
+      doc.dispatchEvent(event)
+    }
+  }
+  try {
+    installIOSGestures()
+    swipe(120, 260)
+    assert.deepEqual(events, ['back'])
+    swipe(250, 100)
+    swipe(120, 140, 390)
+    assert.deepEqual(events, ['back'])
+    page.removeAttribute('vinyl-full-back')
+    swipe(120, 260)
+    assert.deepEqual(events, ['back'])
+  } finally {
+    Object.assign(globalThis, original)
+  }
+})
+
 test('back preview reveals only the uncovered strip during release and cancellation', async () => {
   const original = globalThis.window
   globalThis.window = {matchMedia: () => Object.assign(new EventTarget(), {matches: false})}

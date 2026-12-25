@@ -5,7 +5,7 @@ on:
       build_number:
         description: iOS build number
         type: number
-        default: 8
+        default: 9
   push:
     branches: [main]
     paths: ['.github/workflows/blmusicx-ios.yml']
@@ -14,14 +14,14 @@ permissions:
 concurrency:
   group: blmusicx-personal-ios
   # Latest approved revision supersedes the unshipped, queued predecessor.
-  cancel-in-progress: ${{ github.event_name == 'push' && github.event.head_commit.message == 'Build BLMusicx final inline queue' }}
+  cancel-in-progress: ${{ github.event_name == 'push' && github.event.head_commit.message == 'Build BLMusicx final lyric gesture navigation' }}
 jobs:
   ios:
-    if: ${{ github.repository == 'huangenxu-prog/BLMusicx' && (github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Build BLMusicx final inline queue') }}
+    if: ${{ github.repository == 'huangenxu-prog/BLMusicx' && (github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Build BLMusicx final lyric gesture navigation') }}
     runs-on: macos-15
     timeout-minutes: 55
     env:
-      BILIMUSIC_BUILD_NUMBER: ${{ inputs.build_number || 8 }}
+      BILIMUSIC_BUILD_NUMBER: ${{ inputs.build_number || 9 }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -45,12 +45,13 @@ jobs:
       - run: xcodebuild -version
       - run: brew install xcodegen libimobiledevice
       - run: pnpm install --frozen-lockfile
-      - name: Focused inline queue validation
+      - name: Focused lyric navigation and inline queue validation
         run: |
           pnpm run build:plugin-sdk
           pnpm run build:plugin-ui
           pnpm run typecheck
-          pnpm run test:vitest tests/vinyl-app.test.tsx -t "starts at the player|record swipe changes only tracks"
+          node --test --test-name-pattern="BLMusicx opt-in pages" tests/mobile-interaction.test.mjs
+          pnpm run test:vitest tests/vinyl-app.test.tsx -t "lyrics-only horizontal navigation|starts at the player|opens the existing lyric matcher|record swipe changes only tracks"
       - run: pnpm run ios:init
       - name: Build unsigned real-device IPA
         run: pnpm run ios:build

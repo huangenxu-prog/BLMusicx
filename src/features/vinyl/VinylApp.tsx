@@ -100,7 +100,25 @@ function AlbumHeart({album, className = ''}: Readonly<{album: Collection; classN
   )
 }
 
-function VinylLyrics({track, active, onMatch}: Readonly<{track: Track | null; active: boolean; onMatch: () => void}>) {
+function VinylLyrics({track, active, onMatch, onShelf, onSettings}: Readonly<{track: Track | null; active: boolean; onMatch: () => void; onShelf: () => void; onSettings: () => void}>) {
+  const lyricPress = useRef<{id: number; x: number; y: number; locked: boolean} | undefined>(undefined)
+  const suppressTap = useRef(false)
+  useEffect(() => {
+    if (!active) lyricPress.current = undefined
+  }, [active])
+  const finishSwipe = (event: PointerEvent<HTMLButtonElement>, cancelled = false) => {
+    const press = lyricPress.current
+    if (!press || press.id !== event.pointerId) return
+    lyricPress.current = undefined
+    const dx = event.clientX - press.x,
+      dy = event.clientY - press.y
+    if (cancelled || press.locked || Math.hypot(dx, dy) > 12) suppressTap.current = true
+    if (!cancelled && active && press.locked && Math.abs(dx) >= 48 && Math.abs(dx) >= 1.4 * Math.abs(dy)) {
+      if (event.cancelable) event.preventDefault()
+      if (dx > 0) onShelf()
+      else onSettings()
+    }
+  }
   const client = useQueryClient()
   const result = useQuery({queryKey: accountQueryKey('vinyl-lyrics', track?.id), queryFn: () => getStoredLyrics(track!.id), enabled: !!track && inDesktopShell, retry: false})
   const saved = result.data
@@ -119,7 +137,50 @@ function VinylLyrics({track, active, onMatch}: Readonly<{track: Track | null; ac
   // Only the actual lyric index is reactive, not every fractional playback tick.
   const index = useSyncExternalStore(active ? usePlayerStore.subscribe : noProgressSubscription, () => Math.max(0, lyricAt(lines, progressSnapshot() * 1000 - bias)))
   return (
-    <button type="button" className="vinyl-lyrics" aria-label={lines.length ? '更换歌词' : '匹配歌词'} disabled={!track} onClick={onMatch}>
+    <button
+      type="button"
+      className="vinyl-lyrics"
+      data-swipe-cover
+      aria-label={track ? (lines.length ? '更换歌词' : '匹配歌词') : '歌词区，右滑唱片架，左滑设置'}
+      onPointerDown={event => {
+        if (!active || event.button !== 0 || event.isPrimary === false) return
+        suppressTap.current = false
+        lyricPress.current = {id: event.pointerId, x: event.clientX, y: event.clientY, locked: false}
+      }}
+      onPointerMove={event => {
+        const press = lyricPress.current
+        if (!press || event.pointerId !== press.id) return
+        const dx = event.clientX - press.x,
+          dy = event.clientY - press.y
+        if (!press.locked && Math.max(Math.abs(dx), Math.abs(dy)) >= 10) {
+          if (Math.abs(dy) >= Math.abs(dx)) {
+            lyricPress.current = undefined
+            suppressTap.current = true
+            return
+          }
+          press.locked = true
+          try {
+            event.currentTarget.setPointerCapture?.(event.pointerId)
+          } catch {
+            /* Safari implicit capture */
+          }
+        }
+        if (press.locked && event.cancelable) event.preventDefault()
+      }}
+      onPointerUp={event => finishSwipe(event)}
+      onPointerCancel={event => finishSwipe(event, true)}
+      onLostPointerCapture={event => finishSwipe(event, true)}
+      onClick={event => {
+        if (suppressTap.current && event.detail !== 0) {
+          suppressTap.current = false
+          event.preventDefault()
+          return
+        }
+        suppressTap.current = false
+        if (track) onMatch()
+        else onShelf()
+      }}
+    >
       {lines.length ? (
         Array.from({length: 6}, (_, offset) => index + offset - 2).map(at => (
           <span key={at} className={at === index ? 'vinyl-lyric-current' : 'vinyl-lyric-neighbor'}>
@@ -149,11 +210,11 @@ function VinylPlayer({onShelf, onSettings, onMatch, selectedAlbum, active}: Read
   return (
     <main className="vinyl-player" data-render-active={active}>
       <header className="vinyl-header">
-        <button type="button" className="vinyl-glass vinyl-icon" aria-label="唱片架" onClick={onShelf}>
+        <button type="button" className="vinyl-glass vinyl-icon vinyl-header-action" aria-label="唱片架" onClick={onShelf}>
           <Library size={23} strokeWidth={1.5} />
         </button>
         <h1>正在播放</h1>
-        <button type="button" className="vinyl-glass vinyl-icon" aria-label="设置" onClick={onSettings}>
+        <button type="button" className="vinyl-glass vinyl-icon vinyl-header-action" aria-label="设置" onClick={onSettings}>
           <Settings size={23} strokeWidth={1.5} />
         </button>
       </header>
@@ -188,7 +249,7 @@ function VinylPlayer({onShelf, onSettings, onMatch, selectedAlbum, active}: Read
           </QueuePlaylistActions.Provider>
         </section>
       ) : (
-        <VinylLyrics track={track} active={active} onMatch={onMatch} />
+        <VinylLyrics track={track} active={active} onMatch={onMatch} onShelf={onShelf} onSettings={onSettings} />
       )}
       {error && (
         <div className="vinyl-error">
@@ -333,7 +394,7 @@ function VinylShelf({onClose, onPlay}: Readonly<{onClose: () => void; onPlay: (a
   })
   const items = [...new Map(result.data?.pages.flatMap(page => page.items).map(item => [item.bvid, item]) || []).values()]
   return (
-    <MobilePage title="唱片架" onBack={onClose} className="vinyl-page">
+    <MobilePage title="唱片架" onBack={onClose} className="vinyl-page vinyl-full-back">
       {selected ? (
         <AlbumTracks album={selected} onBack={() => setSelected(undefined)} onPlay={onPlay} records={records} />
       ) : (
@@ -445,7 +506,7 @@ function VinylShelf({onClose, onPlay}: Readonly<{onClose: () => void; onPlay: (a
 function VinylSettings({onClose}: Readonly<{onClose: () => void}>) {
   const track = usePlayerStore(s => s.current)
   return (
-    <MobilePage title="设置" onBack={onClose} className="vinyl-page vinyl-settings">
+    <MobilePage title="设置" onBack={onClose} className="vinyl-page vinyl-settings vinyl-full-back">
       <div className="vinyl-settings-card">
         <h3>播放</h3>
         {track && <PlaybackSettings track={track} kind="audio" onChanged={reloadCurrentAudioSource} />}
