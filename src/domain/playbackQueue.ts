@@ -1,0 +1,269 @@
+import type {ContentEntry, BrowseRequest} from '../../packages/plugin-sdk/sdk.mjs'
+import type {Track} from './track'
+
+export type QueueIdGenerator = () => string
+let configuredQueueId: QueueIdGenerator | undefined
+export function configureQueueIdGenerator(generator: QueueIdGenerator | undefined) {
+  configuredQueueId = generator
+}
+export function defaultQueueId(): string {
+  if (configuredQueueId) return configuredQueueId()
+  if (typeof globalThis.crypto?.randomUUID === 'function') return globalThis.crypto.randomUUID()
+  throw new Error('当前环境无法生成安全标识')
+}
+
+export type QueueOriginKind = 'builtin' | 'plugin'
+// A source identifies the kind of list plus its snapshot. Plugin package
+// identity belongs to plugin adapters and the persistence envelope, never to
+// the runtime queue origin.
+export type QueueOrigin = {
+  kind: QueueOriginKind
+  query: Pick<BrowseRequest, 'directory' | 'filters' | 'sort'>
+  listRevision: string
+  orderDigest: string
+  continuous?: boolean
+}
+export type PluginSourceBinding = Readonly<{plugin: string; digest: string}>
+export type PersistedQueueSource = {version: 1; origin: QueueOrigin; binding?: PluginSourceBinding}
+export type NormalizedQueueSource = {origin: QueueOrigin; binding?: PluginSourceBinding}
+type SourceRecord = Record<string, unknown>
+const isRecord = (value: unknown): value is SourceRecord => typeof value === 'object' && value !== null && !Array.isArray(value)
+const nonEmpty = (value: unknown): value is string => typeof value === 'string' && value.length > 0
+function sourceQuery(raw: unknown): Pick<BrowseRequest, 'directory' | 'filters' | 'sort'> {
+  if (!isRecord(raw)) return {directory: ''}
+  const query: Pick<BrowseRequest, 'directory' | 'filters' | 'sort'> = {directory: typeof raw.directory === 'string' ? raw.directory : ''}
+  if (raw.filters !== undefined) query.filters = raw.filters as BrowseRequest['filters']
+  if (raw.sort !== undefined) query.sort = raw.sort as BrowseRequest['sort']
+  return query
+}
+function originShape(raw: unknown, kind: QueueOriginKind): QueueOrigin {
+  const source = isRecord(raw) ? raw : {}
+  const origin: QueueOrigin = {
+    kind,
+    query: sourceQuery(source.query),
+    listRevision: typeof source.listRevision === 'string' ? source.listRevision : '',
+    orderDigest: typeof source.orderDigest === 'string' ? source.orderDigest : ''
+  }
+  if (typeof source.continuous === 'boolean') origin.continuous = source.continuous
+  return origin
+}
+export function normalizePluginBinding(raw: unknown): PluginSourceBinding | undefined {
+  if (!isRecord(raw) || !nonEmpty(raw.plugin) || !nonEmpty(raw.digest) || raw.plugin === 'builtin') return undefined
+  return {plugin: raw.plugin, digest: raw.digest}
+}
+function invalidSource(raw: unknown): NormalizedQueueSource {
+  const source = isRecord(raw) ? raw : {}
+  const candidate = isRecord(source.origin) ? source.origin : source
+  // Malformed or partial legacy sentinels must never become built-in or grant
+  // plugin authority. Keep the queue readable and fail closed as unresolvable.
+  return {origin: originShape(candidate, 'plugin')}
+}
+function envelopeSource(raw: SourceRecord): NormalizedQueueSource {
+  const originRaw = raw.origin
+  if (raw.version !== 1 || !isRecord(originRaw)) return invalidSource(raw)
+  if (originRaw.kind === 'builtin') return {origin: originShape(originRaw, 'builtin')}
+  if (originRaw.kind !== 'plugin') return invalidSource(raw)
+  const binding = normalizePluginBinding(raw.binding)
+  return binding ? {origin: originShape(originRaw, 'plugin'), binding} : invalidSource(raw)
+}
+function flatSource(raw: SourceRecord): NormalizedQueueSource {
+  if (raw.kind === 'builtin') return {origin: originShape(raw, 'builtin')}
+  if (raw.kind !== 'plugin') return invalidSource(raw)
+  const binding = normalizePluginBinding(raw.binding) ?? normalizePluginBinding(raw)
+  return binding ? {origin: originShape(raw, 'plugin'), binding} : invalidSource(raw)
+}
+export function normalizeQueueSource(raw: unknown): NormalizedQueueSource {
+  if (!isRecord(raw)) return invalidSource(raw)
+  if (Object.prototype.hasOwnProperty.call(raw, 'origin') || Object.prototype.hasOwnProperty.call(raw, 'version')) return envelopeSource(raw)
+  if (Object.prototype.hasOwnProperty.call(raw, 'kind')) return flatSource(raw)
+  if (raw.plugin === 'builtin' && raw.digest === 'builtin') return {origin: originShape(raw, 'builtin')}
+  const binding = normalizePluginBinding(raw)
+  return binding ? {origin: originShape(raw, 'plugin'), binding} : invalidSource(raw)
+}
+export function normalizeQueueSources(raw: unknown): Record<string, QueueOrigin> {
+  if (!isRecord(raw)) return {}
+  const sources: Record<string, QueueOrigin> = {}
+  for (const [id, value] of Object.entries(raw)) sources[id] = normalizeQueueSource(value).origin
+  return sources
+}
+export function queueSourceBindings(raw: unknown): Record<string, PluginSourceBinding> {
+  if (!isRecord(raw)) return {}
+  const bindings: Record<string, PluginSourceBinding> = {}
+  for (const [id, value] of Object.entries(raw)) {
+    const normalized = normalizeQueueSource(value)
+    if (normalized.origin.kind === 'plugin' && normalized.binding) bindings[id] = normalized.binding
+  }
+  return bindings
+}
+export function persistQueueSources(sources: unknown, bindings?: unknown): Record<string, PersistedQueueSource> {
+  const persisted: Record<string, PersistedQueueSource> = {}
+  if (!isRecord(sources)) return persisted
+  const known = isRecord(bindings) ? bindings : {}
+  for (const [id, value] of Object.entries(sources)) {
+    const normalized = normalizeQueueSource(value)
+    if (normalized.origin.kind === 'builtin') {
+      persisted[id] = {version: 1, origin: normalized.origin}
+      continue
+    }
+    const binding = normalizePluginBinding(known[id]) ?? normalized.binding
+    persisted[id] = binding ? {version: 1, origin: normalized.origin, binding} : {version: 1, origin: normalized.origin}
+  }
+  return persisted
+}
+export function samePluginBinding(a: PluginSourceBinding | undefined, b: PluginSourceBinding | undefined): boolean {
+  return Boolean(a && b && a.plugin === b.plugin && a.digest === b.digest)
+}
+export type Occurrence = {
+  queueEntryId: string
+  sourceEntryId: string
+  sourceId?: string
+  bindingVersion: number
+  status: 'ready' | 'pending' | 'resolving' | 'unavailable'
+  content?: ContentEntry
+  track?: Track
+  manual?: boolean
+  // Source exclusions survive offline and user visibility changes.
+  sourceHidden?: boolean
+  hidden?: boolean
+}
+export type EntryQueue = {
+  queueId: string
+  revision: number
+  sources: Record<string, QueueOrigin>
+  entries: Occurrence[]
+  current?: string
+  requested?: string[]
+  managed?: boolean
+}
+
+export const queueToken = (queue: EntryQueue) => queue.queueId + '/' + queue.revision
+export function newQueue(entries: Occurrence[], current?: string, sources: EntryQueue['sources'] = {}, nextId: QueueIdGenerator = defaultQueueId): EntryQueue {
+  return {queueId: nextId(), revision: 1, entries, current, sources, managed: true}
+}
+export function trackOccurrence(track: Track, entryId?: string, nextId: QueueIdGenerator = defaultQueueId): Occurrence {
+  return {queueEntryId: entryId ?? nextId(), sourceEntryId: track.importedEntry?.entryId ?? track.id, track, bindingVersion: 0, status: 'ready'}
+}
+
+type Edit = {kind: 'move'; id: string; where: number | 'next' | 'last'} | {kind: 'insert'; rows: Occurrence[]; sources?: EntryQueue['sources']; where: number | 'next' | 'last'} | {kind: 'remove'; ids: string[]} | {kind: 'reverse'} | {kind: 'order'; ids: string[]}
+
+function place(entries: Occurrence[], current: string | undefined, where: number | 'next' | 'last') {
+  if (where === 'next') return entries.findIndex(row => row.queueEntryId === current) + 1
+  if (where === 'last') return entries.length
+  if (!Number.isSafeInteger(where) || where < 0 || where > entries.length) throw new RangeError('无效队列位置')
+  return where
+}
+function ordered(entries: Occurrence[], ids: string[]) {
+  const map = new Map(entries.map(row => [row.queueEntryId, row]))
+  if (ids.length !== map.size || new Set(ids).size !== ids.length) throw new RangeError('队列顺序已变化')
+  return ids.map(id => {
+    const row = map.get(id)
+    if (!row) throw new RangeError('队列项已失效')
+    return row
+  })
+}
+function applyEdit(queue: EntryQueue, edit: Edit) {
+  const {entries, current} = queue
+  switch (edit.kind) {
+    case 'reverse':
+      return [...entries].reverse()
+    case 'order':
+      return ordered(entries, edit.ids)
+    case 'remove': {
+      const drop = new Set(edit.ids)
+      const next = entries.filter(row => !drop.has(row.queueEntryId))
+      if (!drop.size || drop.size !== edit.ids.length || next.length + drop.size !== entries.length) throw new RangeError('队列项已变化')
+      return next
+    }
+    case 'move': {
+      const i = entries.findIndex(e => e.queueEntryId === edit.id)
+      if (i < 0 || (edit.where === 'next' && edit.id === current)) throw new RangeError('队列项已失效')
+      const result = entries.slice()
+      const [moving] = result.splice(i, 1)
+      result.splice(place(result, current, edit.where), 0, moving)
+      return result
+    }
+    case 'insert': {
+      const result = entries.slice()
+      result.splice(place(result, current, edit.where), 0, ...edit.rows)
+      if (!edit.rows.length || new Set(result.map(r => r.queueEntryId)).size !== result.length) throw new RangeError('队列项重复')
+      return result
+    }
+  }
+}
+
+export function editEntries(queue: EntryQueue, expected: string, edit: Edit): EntryQueue {
+  if (queueToken(queue) !== expected) throw new Error('队列已更新')
+  const entries = applyEdit(queue, edit)
+  const remaining = new Set(entries.map(row => row.queueEntryId))
+  const sources = edit.kind === 'insert' ? {...queue.sources, ...edit.sources} : {...queue.sources}
+  const used = new Set(entries.map(row => row.sourceId))
+  for (const id of Object.keys(sources)) if (!used.has(id)) delete sources[id]
+  const current = queue.current && remaining.has(queue.current) ? queue.current : undefined
+  let requested = queue.requested?.filter(id => remaining.has(id))
+  if (edit.kind === 'move' || edit.kind === 'reverse' || edit.kind === 'order') requested = undefined
+  if (edit.kind === 'insert' && edit.where === 'next') requested = [...edit.rows.map(r => r.queueEntryId), ...(requested ?? [])]
+  return {...queue, managed: true, revision: queue.revision + 1, entries, sources, current, requested}
+}
+
+export function replaceOccurrence(queue: EntryQueue, id: string, version: number, change: Partial<Pick<Occurrence, 'status' | 'content' | 'track' | 'manual'>>): EntryQueue {
+  const index = queue.entries.findIndex(e => e.queueEntryId === id)
+  const before = queue.entries[index]
+  if (!before || before.bindingVersion !== version) return queue
+  const next = {...before, ...change, bindingVersion: version + ('track' in change ? 1 : 0)}
+  if ((next.status === 'ready') !== !!next.track) throw new Error('队列来源与状态不匹配')
+  const entries = queue.entries.slice()
+  entries[index] = next
+  return {...queue, entries, revision: queue.revision + 1}
+}
+
+export function readyTracks(queue: EntryQueue) {
+  return queue.entries.flatMap(row => (row.track && !row.hidden ? [row.track] : []))
+}
+
+export type QueueDraft = {
+  queue: Track[]
+  current: Track | null
+  queueBase?: Track[]
+  queueOrder?: string[]
+  hiddenQueueTracks?: Track[]
+  currentIndex?: number
+  queueId?: string
+  occurrences?: EntryQueue
+}
+
+// The old player stores a base order plus hidden rows. Consume each ID once
+// per position, including repeated occurrences in older snapshots.
+function baseRows(state: QueueDraft) {
+  if (state.queueBase) return state.queueBase
+  if (!state.queueOrder) return state.queue
+  const buckets = new Map<string, Track[]>()
+  for (const item of [...state.queue, ...(state.hiddenQueueTracks ?? [])]) {
+    const bucket = buckets.get(item.id) ?? []
+    bucket.push(item)
+    buckets.set(item.id, bucket)
+  }
+  const rows: Track[] = []
+  for (const id of state.queueOrder) {
+    const track = buckets.get(id)?.shift()
+    if (track) rows.push(track)
+  }
+  return rows.concat(...buckets.values())
+}
+
+export function legacyQueue(state: QueueDraft, previous?: EntryQueue, nextId: QueueIdGenerator = defaultQueueId): EntryQueue {
+  const queueId = state.queueId ?? nextId()
+  const tracks = baseRows(state)
+  const active = new Set(state.queue.map(t => t.id))
+  const kept = new Map(previous?.queueId === queueId ? previous.entries.map(row => [row.track?.id, row.queueEntryId]) : [])
+  const entries = tracks.map((t, i) => {
+    const row = trackOccurrence(t, kept.get(t.id) ?? queueId + '-' + (previous?.revision ?? 0) + '-' + i)
+    kept.delete(t.id)
+    if (!active.has(t.id)) row.hidden = true
+    return row
+  })
+  const chosen = state.currentIndex !== undefined && tracks[state.currentIndex]?.id === state.current?.id ? state.currentIndex : tracks.findIndex(t => t.id === state.current?.id)
+  const current = entries[chosen]?.queueEntryId
+  const managed = new Set(tracks.map(t => t.id)).size !== tracks.length
+  const revision = previous?.queueId === queueId ? previous.revision + 1 : 1
+  return {queueId, revision, current, sources: {}, entries, managed}
+}

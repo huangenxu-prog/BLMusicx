@@ -1,0 +1,19 @@
+{
+  "name": "bilimusic-website",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test test/*.test.mjs",
+    "feedback": "node scripts/feedback.mjs"
+  },
+  "engines": {
+    "node": ">=20.9.0"
+  },
+  "dependencies": {
+    "csv-parse": "^6.2.1",
+    "pg": "^8.16.3",
+    "sharp": "0.35.5",
+    "tar-stream": "^3.3.0"
+  }
+}

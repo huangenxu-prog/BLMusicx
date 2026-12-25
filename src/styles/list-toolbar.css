@@ -1,0 +1,209 @@
+/* Library controls share sizing and spacing across tabs and the desktop sidebar. */
+/* Sticky geometry belongs to layout so plain and material themes share offsets, touch targets and space. */
+.playlist-sticky-toolbar { --playlist-toolbar-radius:var(--bm-overlay-radius,20px);display:flow-root;min-width:0;position:sticky;top:calc(var(--playlist-toolbar-top,0px) - var(--list-scroll-inset,0px));z-index:var(--layer-toolbar);margin:0 -6px 10px;padding:6px;border-radius:var(--playlist-toolbar-radius);background:transparent; }
+.playlist-sticky-toolbar.downloads-toolbar { display:flex;height:auto;min-height:44px;padding:6px; }
+.swipe-pages .playlist-sticky-toolbar { margin-left:0;margin-right:0; }
+/* Only the rounded foreground paints, including while pinned. */
+.playlist-sticky-toolbar::after {
+  content:'';position:absolute;top:0;right:0;bottom:0;left:0;z-index:0;pointer-events:none;
+  border-radius:var(--playlist-toolbar-radius);
+  background:var(--playlist-toolbar-background,var(--base));
+  box-shadow:var(--playlist-toolbar-shadow,none);
+}
+.playlist-sticky-toolbar::before { z-index:1; }
+.playlist-sticky-toolbar>* { position:relative;z-index:1; }
+.library-toolbar-icons { --library-icon-target:36px;display:flex;align-items:center;justify-content:flex-end;gap:4px;flex:none;min-width:0; }
+.library-toolbar-icons>.action-menu-trigger,
+.library-toolbar-icons>.locate-current-button,
+.library-toolbar-icons .list-search>.collection-icon { display:grid;place-items:center;flex:0 0 var(--library-icon-target);box-sizing:border-box;width:var(--library-icon-target);height:var(--library-icon-target);min-height:var(--library-icon-target);min-width:var(--library-icon-target);padding:0;border:0;background:transparent;color:var(--muted);border-radius:9px; }
+.library-toolbar-icons .list-search { margin:0; }
+.library-list-toolbar.library-list-toolbar-compact { flex-wrap:nowrap;gap:8px; }
+.library-list-toolbar-compact>.collection-actions { flex:1;flex-wrap:nowrap;gap:0; }
+.library-list-toolbar-compact .library-select-action { flex:none;white-space:nowrap; }
+.library-list-toolbar-compact .collection-primary { white-space:nowrap; }
+.library-list-toolbar[data-search-open]>.library-toolbar-icons { flex:1; }
+.library-toolbar-icons>.list-search.open { flex:1;min-width:0;max-width:340px; }
+.library-toolbar-icons>.list-search.open .list-search-field { width:100%; }
+.linked-folder-tools .library-toolbar-icons { margin-inline-start:auto; }
+.linked-folder-tools [data-search-open] .library-toolbar-icons>.list-sort-control { display:none; }
+@media(max-width:960px) {
+  .library-list-toolbar { flex-wrap:nowrap; }
+  .library-view .library-list-toolbar > .collection-actions,
+  .library-list-toolbar > .collection-actions { flex-wrap:nowrap;gap:0; }
+  .library-list-toolbar .library-toolbar-icons { --library-icon-target:var(--control-touch); }
+  .library-list-toolbar .organizer-controls > button {
+    width:var(--control-touch);min-width:var(--control-touch);height:var(--control-touch);min-height:var(--control-touch);
+  }
+  .library-list-toolbar .collection-actions > button { min-height:var(--control-touch); }
+  .library-list-toolbar[data-search-open]>.collection-actions { display:flex;flex:none; }
+  .library-list-toolbar[data-search-open]>.collection-actions>:not(.library-select-action),
+  .library-list-toolbar[data-search-open] .library-toolbar-icons>:not(.list-search) { display:none; }
+  .library-list-toolbar .library-toolbar-icons>.list-search.open { flex:1;flex-wrap:nowrap;max-width:none; }
+  .library-list-toolbar .list-search.open .list-search-field { flex:1; }
+}
+
+[data-layout="mobile"] .playlist-sticky-toolbar button,
+[data-layout="mobile"] .downloads-toolbar button { min-width:var(--control-touch);min-height:var(--control-touch); }
+[data-layout="mobile"] .list-search .list-search-field { padding-right:0;height:calc(var(--control-touch) + 2px); }
+[data-layout="mobile"] .list-search .list-search-field > button { flex-basis:var(--control-touch);width:var(--control-touch);height:var(--control-touch); }
+
+/* Lay out only available actions; absent operations must not leave empty slots. */
+.library-panel .library-action-rail,
+.listening-library .library-action-rail {
+  --rail-icon:36px;--rail-gap:4px;--rail-import-inset:9px;
+  display:flex;justify-content:flex-end;
+  align-items:center;gap:var(--rail-gap);width:max-content;min-width:0;flex:none;
+}
+.library-panel .library-action-rail { --rail-icon:26px;--rail-gap:2px;--rail-import-inset:5px; }
+.library-panel .library-action-rail[hidden],.listening-library .library-action-rail[hidden] { display:none; }
+.library-panel .library-action-rail>.organizer-controls,
+.listening-library .library-action-rail>.organizer-controls { display:contents; }
+.library-panel .library-action-rail button,
+.listening-library .library-action-rail button {
+  display:flex;align-items:center;justify-content:center;box-sizing:border-box;
+  width:var(--rail-icon);min-width:var(--rail-icon);max-width:none;height:var(--rail-icon);min-height:var(--rail-icon);
+  margin:0;padding:0;border:0;border-radius:8px;background:transparent;color:var(--rail-color,var(--muted));line-height:1;cursor:pointer;
+}
+.library-panel .library-action-rail button svg,
+.listening-library .library-action-rail button svg { position:static;display:block;width:18px;height:18px;flex:none; }
+.library-panel .library-action-rail button svg { width:17px;height:17px; }
+.library-panel .library-action-rail .organizer-label,
+.listening-library .library-action-rail .organizer-label { display:none; }
+.library-panel .library-action-rail>.library-create-action,
+.listening-library .library-action-rail>.library-create-action { flex:none; }
+.library-panel .library-action-rail>.library-search-action,
+.listening-library .library-action-rail>.library-search-action { flex:none; }
+.library-panel .library-action-rail>.library-import-action,
+.listening-library .library-action-rail>.library-import-action {
+  flex:none;width:auto;min-width:var(--rail-icon);height:var(--rail-icon);min-height:var(--rail-icon);gap:4px;padding:0 var(--rail-import-inset);white-space:nowrap;font-size:var(--text-12);font-weight:500;
+}
+.library-panel .library-action-rail>.library-import-action>span,
+.listening-library .library-action-rail>.library-import-action>span { display:inline;font-size:inherit; }
+.library-panel .library-action-rail>.library-import-action { font-size:var(--text-11); }
+.library-panel .library-action-rail button:is(:hover,:focus-visible),
+.listening-library .library-action-rail button:is(:hover,:focus-visible) { color:var(--cyan);background:color-mix(in srgb,var(--cyan) 8%,transparent); }
+.library-panel .library-action-rail button.organizer-done,
+.listening-library .library-action-rail button.organizer-done { color:var(--cyan); }
+.library-panel .library-action-rail button:disabled,.listening-library .library-action-rail button:disabled { opacity:.4;cursor:default; }
+
+.library-panel :is(.section-heading,.collections-heading):has(>.library-action-rail) { padding-right:0;column-gap:4px; }
+.library-panel :is(.sidebar-collapse,.collections-collapse) { white-space:nowrap; }
+.library-panel .library-action-rail .action-menu-trigger { flex:0 0 var(--rail-icon);width:var(--rail-icon);height:var(--rail-icon);border:0;border-radius:8px; }
+.library-panel .library-action-rail .action-menu-trigger[aria-expanded="true"] { color:var(--cyan);background:color-mix(in srgb,var(--cyan) 12%,transparent); }
+
+:root[data-layout="mobile"] .listening-library .library-action-rail { --rail-color:var(--ink); }
+
+/* Compact layouts keep the count and actions together under the tabs. */
+:root[data-layout="mobile"] .listening-library { padding-top:12px; }
+:root[data-layout="mobile"] .listening-library>.listening-tabs { width:min(100%,420px);margin:0 auto 8px;padding:4px; }
+:root[data-layout="mobile"] .listening-library .hub-list-toolbar {
+  position:static;display:flex;align-items:center;gap:4px;height:44px;min-height:44px;margin:0 0 4px;padding:0 4px;
+}
+:root[data-layout="mobile"] .listening-library .hub-summary {
+  display:block;flex:1;margin:0;padding-inline-start:9px;min-width:0;
+  color:var(--muted);font-size:var(--text-12);font-weight:400;line-height:1.5;
+  font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+:root[data-layout="mobile"] .listening-library .hub-summary small { font-size:inherit;color:inherit; }
+
+.library-toolbar-icons > .locate-current-button > svg { width:18px;height:18px; }
+@media (hover: hover) and (pointer: fine) { .library-toolbar-icons > button.locate-current-button:hover:not(:disabled) { color:var(--cyan);border-color:transparent;background:var(--material-panel, var(--panel-raised)); } }
+.library-list-toolbar-compact:not([data-search-open]) .library-toolbar-icons>button.ui-btn.locate-current-button { display:inline-flex; }
+/* Keep the action row intact. Reserve a full touch target for every icon
+   before spending the available space on button labels. */
+@media(max-width:480px) {
+  .library-list-toolbar.library-list-toolbar-compact,
+  .library-list-toolbar, .library-list-toolbar > .library-toolbar-icons,
+  .library-list-toolbar .organizer-controls { gap:0; }
+  .library-list-toolbar .collection-actions > .collection-primary { padding:0 8px;gap:4px; }
+  .library-list-toolbar .library-select-action { min-width:var(--control-touch); }
+}
+/* Include the locate button and 130% text when budgeting for both labels. */
+@media(max-width:435px) {
+  .library-list-toolbar .collection-actions > .collection-primary { padding:0 6px; }
+  .library-list-toolbar .library-select-action > span { display:none; }
+}
+@media(max-width:389px) {
+  .library-list-toolbar .collection-primary > span { display:none; }
+  .library-list-toolbar .collection-actions > .collection-primary { width:var(--control-touch);padding:0; }
+}
+@media(max-width:335px) {
+  /* Reclaim 8px on each side from the 14px stage gutters for seven 44px controls. */
+  .stage-scroll .library-list-toolbar:not([data-search-open]) { margin-left:-8px;margin-right:-8px; }
+}
+
+.track-selection-toolbar,.track-selection-main,.track-selection-slot { position:relative;display:flow-root;min-width:0; }
+.track-selection-toolbar.playlist-sticky-toolbar { position:sticky; }
+.track-selection-normal[inert] { visibility:hidden;opacity:0;pointer-events:none; }
+.track-selection-controls {
+  position:absolute;
+  top:0;right:0;bottom:0;left:0;
+  display:flex;
+  align-items:center;
+  min-width:0;
+  color:var(--muted);
+  font-size:var(--text-12);
+}
+.track-selection-controls > span { margin-left:8px; }
+.track-selection-controls .track-selection-done { margin-left:auto;--ui-button-ink:var(--cyan); }
+@media (hover:hover) and (pointer: fine) {
+  .track-selection-controls .track-selection-done:hover:not(:disabled) { border-color:transparent; }
+}
+.track-selection-slot .track-selection-normal { display:flex;align-items:center;justify-content:flex-end; }
+.track-selection-checkbox { position:absolute;top:0;bottom:0;right:0;display:flex;align-items:center;justify-content:center;width:44px;cursor:pointer; }
+.track-selection-checkbox > input { margin:0; }
+[data-track-selecting] { padding-bottom:70px; }
+
+/* Unified geometry for sticky list toolbars across playlists, collections, and creator uploads. */
+.playlist-sticky-toolbar .library-list-toolbar,
+.playlist-sticky-toolbar .collection-detail-toolbar.collection-unified-toolbar,
+.playlist-sticky-toolbar .video-parts-toolbar,
+.playlist-sticky-toolbar .collections-heading.collections-tools-only,
+.playlist-sticky-toolbar .collections-directory-heading {
+  min-height:38px;
+  align-items:center;
+  margin-top:0;
+  margin-bottom:0;
+}
+.playlist-sticky-toolbar .video-parts-toolbar {
+  padding:0 2px 0 8px;
+  flex-wrap:nowrap;
+}
+.playlist-sticky-toolbar .video-parts-toolbar > span {
+  padding-top:0;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+.playlist-sticky-toolbar .video-parts-toolbar .video-parts-actions .collection-flat-button {
+  background:transparent;
+  color:var(--muted);
+  border-radius:9px;
+}
+.playlist-sticky-toolbar .collection-primary,
+.playlist-sticky-toolbar .collection-resume {
+  border-radius:20px;
+}
+.playlist-sticky-toolbar .detail-search {
+  margin:8px 0 0;
+}
+@media (max-width:960px) {
+  .playlist-sticky-toolbar .library-list-toolbar,
+  .playlist-sticky-toolbar .collection-detail-toolbar.collection-unified-toolbar,
+  .playlist-sticky-toolbar .video-parts-toolbar,
+  .playlist-sticky-toolbar .collections-heading.collections-tools-only,
+  .playlist-sticky-toolbar .collections-directory-heading {
+    min-height:var(--control-touch);
+  }
+  .playlist-sticky-toolbar .collection-primary,
+  .playlist-sticky-toolbar .collection-resume {
+    height:var(--control-touch);
+    min-height:var(--control-touch);
+    padding-top:0;
+    padding-bottom:0;
+  }
+  .playlist-sticky-toolbar .video-parts-toolbar .creator-video-sort button {
+    min-height:var(--control-touch);
+    border-radius:9px;
+  }
+}

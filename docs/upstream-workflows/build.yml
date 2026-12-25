@@ -1,0 +1,330 @@
+name: desktop-build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+  schedule:
+    - cron: '23 18 * * *' # 02:23 China Standard Time
+  workflow_dispatch:
+    inputs:
+      desktop_target:
+        description: Desktop preview installers
+        type: choice
+        options: [all, macos, windows, linux]
+        default: all
+
+concurrency:
+  # Unrelated labels must not cancel a running PR. Manual runs are independent.
+  group: ${{ github.workflow }}-${{ github.event.action == 'labeled' && github.event.label.name != 'ci:full' && github.run_id || github.event.pull_request.number || github.event_name == 'push' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
+
+permissions:
+  contents: read
+
+env:
+  BILIMUSIC_PLUGIN_PUBLIC_KEY: ${{ vars.BILIMUSIC_PLUGIN_PUBLIC_KEY }}
+  BILIMUSIC_PLUGIN_DESKTOP_PUBLIC_KEY: ${{ vars.BILIMUSIC_PLUGIN_DESKTOP_PUBLIC_KEY }}
+  BILIMUSIC_PLUGIN_DESKTOP_RECOVERY_PUBLIC_KEY: ${{ vars.BILIMUSIC_PLUGIN_DESKTOP_RECOVERY_PUBLIC_KEY }}
+  BILIMUSIC_PLUGIN_RECOVERY_PUBLIC_KEY: ${{ vars.BILIMUSIC_PLUGIN_RECOVERY_PUBLIC_KEY }}
+jobs:
+  scope:
+    if: github.event.action != 'labeled' || github.event.label.name == 'ci:full'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      checks: ${{ steps.plan.outputs.checks }}
+      native: ${{ steps.plan.outputs.native }}
+      bundles: ${{ steps.plan.outputs.bundles }}
+      windowsTests: ${{ steps.plan.outputs.windowsTests }}
+      android: ${{ steps.plan.outputs.android }}
+      ios: ${{ steps.plan.outputs.ios }}
+      base: ${{ steps.base.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+      - name: Compare main with its last successful run, including any cancelled pushes
+        id: base
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          base="$PR_BASE"
+          if [[ "$GITHUB_EVENT_NAME" == push || "$GITHUB_EVENT_NAME" == schedule ]]; then
+            base=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/build.yml/runs?branch=main&event=$GITHUB_EVENT_NAME&status=success&per_page=1" --jq '.workflow_runs[0].head_sha // empty') || base=''
+            if [[ "$base" =~ ^[0-9a-f]{40}$ ]] && ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+              git fetch --no-tags --depth=1 origin "$base" || base=''
+            fi
+          fi
+          echo "sha=$base" >> "$GITHUB_OUTPUT"
+      - name: Select validation and installer jobs
+        id: plan
+        env:
+          BASE: ${{ steps.base.outputs.sha }}
+          FULL: ${{ contains(github.event.pull_request.labels.*.name, 'ci:full') }}
+          DESKTOP_TARGET: ${{ inputs.desktop_target }}
+        run: node scripts/ci-build-scope.mjs
+      - name: Validate change entries and routing rules
+        if: github.event_name != 'schedule' || steps.plan.outputs.checks == 'true'
+        run: |
+          python3 scripts/release_changelog.py --check
+          node --test tests/ci-build-scope.test.mjs
+  android:
+    needs: scope
+    if: needs.scope.outputs.android == 'true'
+    uses: ./.github/workflows/android.yml
+  ios:
+    needs: scope
+    if: needs.scope.outputs.ios == 'true'
+    uses: ./.github/workflows/ios.yml
+  checks:
+    needs: scope
+    if: needs.scope.outputs.checks == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.25.1
+          run_install: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: sudo apt-get update && sudo apt-get install -y libarchive-tools
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run lint
+      - run: pnpm run build:plugin-tools
+      - run: pnpm run test:plugin-tools:built
+      - run: pnpm run test:app:built
+      # pnpm pack runs prepack builds. Keep it after both suites so they share the same output.
+      - run: pnpm run test:plugin-integration
+      - name: Validate benchmark statistics and release evidence checks
+        run: |
+          pnpm run bench:plugin-ui --help
+          pnpm run verify:ui-plugin --help
+          node --test tests/ui-delivery.test.mjs
+      - run: pnpm run check:css-compat
+      - run: pnpm run format:check
+      - run: pnpm run security
+      - run: pnpm run audit:deps
+      - run: pnpm run cpd
+      - run: pnpm run test:queue-scenarios
+      - run: node scripts/plugins/content-scenarios.mjs
+      - run: pnpm run build
+      - run: pnpm run build:large-screen
+      - run: node scripts/verify-frontend-build.mjs dist standard safari13
+      - run: node scripts/verify-frontend-build.mjs dist-large-screen large-screen chrome66
+      - run: pnpm exec playwright install --with-deps chromium --only-shell
+      - run: pnpm run build:storybook
+        env:
+          STORYBOOK_DISABLE_TELEMETRY: '1'
+      - name: Check UI inventory, styles and rendered surfaces
+        env:
+          BASE: ${{ github.event_name != 'schedule' && needs.scope.outputs.base || '' }}
+        run: |
+          if [[ "$BASE" =~ ^[a-f0-9]{40}$ ]] && git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            pnpm run check:ui --built --base "$BASE"
+          else
+            pnpm run check:ui --built --all
+          fi
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: ui-check
+          path: artifacts/ui-plugin/check/
+          if-no-files-found: ignore
+          retention-days: 7
+      - uses: actions/upload-artifact@v6
+        with:
+          name: frontend-build-targets
+          path: |
+            dist/frontend-build.json
+            dist-large-screen/frontend-build.json
+          if-no-files-found: error
+  native:
+    needs: scope
+    if: needs.scope.outputs.native != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(needs.scope.outputs.native) }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.25.1
+          run_install: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run build:plugin-tools
+      - name: Install native test dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libasound2-dev libssl-dev xvfb dbus-x11 gstreamer1.0-plugins-good pulseaudio libarchive-tools
+      - name: Run Apple-specific tests skipped on Linux
+        if: runner.os == 'macOS'
+        run: |
+          git grep -lz darwin -- 'tests/*.test.mjs' | xargs -0 node --test
+      - run: cargo fmt --check --manifest-path src-tauri/Cargo.toml
+      - run: rustfmt --check --edition 2024 src-tauri/src/infrastructure/plugins/permissions_generated.rs
+      - run: pnpm run check:rust:lint
+      - run: pnpm run test:rust
+      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml --test plugin_worker
+      - run: pnpm run bindings:check
+      - name: Run full M5 acceptance with desktop Rust rollback host tests
+        run: node scripts/plugins/m5-acceptance.mjs
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny
+      - run: pnpm run check:rust:deps
+  car-engine:
+    needs: scope
+    if: needs.scope.outputs.checks == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.25.1
+          run_install: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: sudo apt-get update && sudo apt-get install -y libarchive-tools
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run build:large-screen
+      - uses: actions/cache@v5
+        with:
+          path: node_modules/.cache/chromium66
+          key: chromium66-${{ runner.os }}-${{ hashFiles('scripts/chromium66.json') }}
+      - run: pnpm run check:car-engine --download
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: car-engine-chromium66
+          path: artifacts/car-css-e2e/*.png
+          if-no-files-found: ignore
+  checks-windows:
+    needs: scope
+    if: needs.scope.outputs.windowsTests == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.25.1
+          run_install: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test
+  desktop:
+    needs: [scope, checks]
+    if: needs.scope.outputs.bundles != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.scope.outputs.bundles) }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.25.1
+          run_install: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: pnpm install --frozen-lockfile
+      - name: Install Linux desktop and headless window dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libasound2-dev libssl-dev xvfb dbus-x11 gstreamer1.0-plugins-good pulseaudio
+      - name: Build desktop preview installer
+        run: pnpm run tauri build --bundles ${{ matrix.bundle }}
+      - name: Verify the packaged frontend target
+        run: node scripts/verify-frontend-build.mjs dist standard ${{ runner.os == 'Windows' && 'chrome105' || 'safari13' }}
+      - name: Verify packaged macOS signature
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          dmg=$(find src-tauri/target/release/bundle/dmg -maxdepth 1 -name '*.dmg' -print -quit)
+          mount_dir=$(mktemp -d)
+          trap 'hdiutil detach "$mount_dir" >/dev/null 2>&1 || true; rmdir "$mount_dir" 2>/dev/null || true' EXIT
+          hdiutil verify "$dmg"
+          hdiutil attach -readonly -nobrowse -mountpoint "$mount_dir" "$dmg"
+          codesign --verify --deep --strict --verbose=2 "$mount_dir/BiliMusic.app"
+          test -f "$mount_dir/BiliMusic.app/Contents/_CodeSignature/CodeResources"
+          codesign -dv --verbose=3 "$mount_dir/BiliMusic.app"
+      - name: Verify Windows GUI subsystem
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $binary = [System.IO.File]::ReadAllBytes((Resolve-Path 'src-tauri/target/release/bilimusic-desktop.exe'))
+          $peOffset = [BitConverter]::ToInt32($binary, 0x3c)
+          $subsystem = [BitConverter]::ToUInt16($binary, $peOffset + 92)
+          if ($subsystem -ne 2) { throw "Expected Windows GUI subsystem (2), got $subsystem" }
+          Write-Output 'Windows GUI subsystem verified: no release console window'
+      - name: Verify Linux package metadata
+        if: runner.os == 'Linux'
+        run: dpkg-deb --info ${{ matrix.path }}
+      - run: node scripts/release-notices.mjs ${{ matrix.target }} release-notices-${{ runner.os }}.json
+      - uses: actions/upload-artifact@v6
+        with:
+          name: ${{ matrix.artifact }}
+          path: |
+            ${{ matrix.path }}
+            release-notices-${{ runner.os }}.json
+            dist/frontend-build.json
+          if-no-files-found: error
+      - name: Build independent packages and run desktop queue in an isolated window
+        if: github.event_name == 'workflow_dispatch'
+        shell: bash
+        run: |
+          pnpm run build:plugin-tools
+          if [ "$RUNNER_OS" = Linux ]; then
+            pulseaudio --start --exit-idle-time=-1
+            dbus-run-session -- xvfb-run -a pnpm run test:plugin-integration --desktop
+          else
+            pnpm run test:plugin-integration --desktop
+          fi
+      - uses: actions/upload-artifact@v6
+        if: always() && github.event_name == 'workflow_dispatch'
+        with:
+          name: desktop-queue-${{ runner.os }}
+          path: |
+            artifacts/plugin-framework-optimization/m3/native/*/native-report.json
+            artifacts/ui-plugin/packages/report.json
+          if-no-files-found: error

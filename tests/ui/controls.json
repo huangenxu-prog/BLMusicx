@@ -1,0 +1,107 @@
+{
+  "ResourceIcon": {
+    "source": "src/shared/icons.tsx",
+    "example": "tests/fixtures/ui-plugin/library.jsx",
+    "materialRole": "host"
+  },
+  "ActionMenu": {
+    "source": "src/shared/ActionMenu.tsx",
+    "example": "tests/ui/Tools.stories.tsx",
+    "materialRole": "overlay"
+  },
+  "SegmentedTabs": {
+    "source": "src/shared/SegmentedTabs.tsx",
+    "example": "tests/ui/Tools.stories.tsx",
+    "materialRole": "control"
+  },
+  "ListSearch": {
+    "source": "src/shared/ListSearch.tsx",
+    "example": "tests/ui/Tools.stories.tsx",
+    "materialRole": "control"
+  },
+  "Select": {
+    "source": "src/shared/Select.tsx",
+    "example": "tests/ui/Tools.stories.tsx",
+    "materialRole": "control"
+  },
+  "ListSkeleton": {
+    "source": "src/shared/ListSkeleton.tsx",
+    "example": "tests/ui/Tools.stories.tsx",
+    "materialRole": "host"
+  },
+  "CollectionDialog": {
+    "source": "src/shared/CollectionDialog.tsx",
+    "example": "tests/collection-dialog.test.mjs",
+    "materialRole": "overlay"
+  },
+  "SharedDialog": {
+    "source": "src/shared/SharedDialog.tsx",
+    "example": "tests/shared-dialog.test.mjs",
+    "materialRole": "overlay"
+  },
+  "Artwork": {
+    "source": "src/shared/Artwork.tsx",
+    "example": "tests/extension-artwork.test.mjs",
+    "materialRole": "host"
+  },
+  "OverlayRoot": {
+    "source": "src/shared/Frames.tsx",
+    "example": "scripts/ui/geometry.mjs",
+    "materialRole": "host"
+  },
+  "Dialog": {
+    "source": "src/shared/Frames.tsx",
+    "example": "scripts/ui/geometry.mjs",
+    "materialRole": "overlay"
+  },
+  "Sheet": {
+    "source": "src/shared/Frames.tsx",
+    "example": "src/shared/Frames.tsx",
+    "materialRole": "overlay"
+  },
+  "PageFrame": {
+    "source": "src/shared/Frames.tsx",
+    "example": "src/shared/MobilePage.tsx",
+    "materialRole": "canvas"
+  },
+  "Popover": {
+    "source": "src/shared/Frames.tsx",
+    "example": "tests/select-menu.test.mjs",
+    "materialRole": "overlay"
+  },
+  "LargeDialog": {
+    "source": "src/large-screen/LargeDialog.tsx",
+    "example": "tests/large-screen.test.mjs",
+    "materialRole": "overlay"
+  },
+  "PageHeader": {
+    "source": "src/shared/Rows.tsx",
+    "example": "tests/ui/Rows.stories.tsx",
+    "materialRole": "host"
+  },
+  "RowGroup": {
+    "source": "src/shared/Rows.tsx",
+    "example": "tests/ui/Rows.stories.tsx",
+    "materialRole": "host"
+  },
+  "CompactRow": {
+    "source": "src/shared/Rows.tsx",
+    "example": "tests/ui/Rows.stories.tsx",
+    "materialRole": "host"
+  },
+  "MediaRow": {
+    "source": "src/shared/Rows.tsx",
+    "example": "tests/ui/Rows.stories.tsx",
+    "materialRole": "row"
+  },
+  "CardList": {
+    "source": "src/shared/Rows.tsx",
+    "example": "tests/ui/Rows.stories.tsx",
+    "materialRole": "host"
+  },
+  "CardItem": {
+    "source": "src/shared/Rows.tsx",
+    "example": "tests/ui/Rows.stories.tsx",
+    "materialRole": "surface"
+  }
+}

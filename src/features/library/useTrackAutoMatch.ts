@@ -1,0 +1,113 @@
+import {useEffect, useRef, useState} from 'react'
+import type {Track} from '../../domain/track'
+import {accountEpoch} from '../../services/accountScope'
+import {matchBatchTrack, notifyBatchLyrics} from '../../services/batchMatching'
+import {trackMetadataVersion} from '../../services/trackMetadataCommands'
+import {commandErrorMessage} from '../../services/userErrors'
+import {usePlayerStore} from '../player/playerStore'
+import {resolveEditableTrack} from './editableTrack'
+
+type Notice = {message: string; pending?: boolean; tone?: 'error'}
+
+async function applyMatchedResult(track: Track, version: number, title: string, check: () => void, refresh: () => void): Promise<Notice> {
+  if (trackMetadataVersion(track.id) !== version) return {message: `「${title}」刚刚被修改，请重试自动匹配`, tone: 'error'}
+  usePlayerStore.getState().updateTrack(track, version)
+  await notifyBatchLyrics(track.id, check, version)
+  if (trackMetadataVersion(track.id) !== version) return {message: `「${title}」刚刚被修改，请重试自动匹配`, tone: 'error'}
+  window.dispatchEvent(new Event('bilimusic-data-changed'))
+  refresh()
+  return {message: `已自动匹配：${track.title}${track.artist ? ' - ' + track.artist : ''}`}
+}
+
+export function useTrackAutoMatch(refresh: () => void) {
+  const operations = useRef(new Map<string, AbortController>())
+  const [matching, setMatching] = useState<ReadonlySet<string>>(() => new Set())
+  const [notice, setNotice] = useState<Notice>()
+  useEffect(() => {
+    const active = operations.current
+    const stop = () => {
+      for (const controller of active.values()) controller.abort()
+      active.clear()
+    }
+    const reset = () => {
+      stop()
+      setMatching(new Set())
+      setNotice(undefined)
+    }
+    window.addEventListener('bilimusic-account-changing', reset)
+    return () => {
+      window.removeEventListener('bilimusic-account-changing', reset)
+      stop()
+    }
+  }, [])
+  useEffect(() => {
+    if (!notice || notice.pending) return
+    const timer = window.setTimeout(() => setNotice(undefined), 4000)
+    return () => window.clearTimeout(timer)
+  }, [notice])
+
+  const run = async (track: Track) => {
+    const active = operations.current
+    if (active.has(track.id)) return
+    const controller = new AbortController()
+    const epoch = accountEpoch()
+    const current = () => epoch === accountEpoch() && !controller.signal.aborted
+    const check = () => {
+      if (!current()) throw new DOMException('已停止匹配', 'AbortError')
+    }
+    active.set(track.id, controller)
+    setMatching(new Set(active.keys()))
+    const title = track.displayTitle || track.title
+    setNotice({message: `正在自动匹配「${title}」…`, pending: true})
+    let resolvedId = track.id
+    let finalNotice: Notice | undefined
+    try {
+      const resolved = await resolveEditableTrack(track, current)
+      if (!resolved || !current()) return
+      if (resolved.id !== track.id) {
+        if (active.has(resolved.id)) {
+          setNotice({message: `正在自动匹配「${title}」…`})
+          return
+        }
+        resolvedId = resolved.id
+        active.set(resolvedId, controller)
+        setMatching(new Set(active.keys()))
+      }
+      const result = await matchBatchTrack(resolved, check, {allowNewTracks: true, overwriteLegacy: true, forceOverwrite: true, signal: controller.signal})
+      check()
+      switch (result.outcome) {
+        case 'matched':
+          finalNotice = await applyMatchedResult(result.track, result.version, title, check, refresh)
+          setNotice(finalNotice)
+          break
+        case 'unmatched':
+          finalNotice = {message: `未找到「${title}」的匹配歌曲或歌词`}
+          setNotice(finalNotice)
+          break
+        case 'conflict':
+        case 'protected':
+          finalNotice = {message: `「${title}」刚刚被修改，请重试自动匹配`, tone: 'error'}
+          setNotice(finalNotice)
+          break
+        case 'failed':
+          finalNotice = {message: `自动匹配失败：${commandErrorMessage(result.reason)}`, tone: 'error'}
+          setNotice(finalNotice)
+          break
+      }
+    } catch (cause) {
+      if (current()) {
+        finalNotice = {message: `自动匹配失败：${commandErrorMessage(cause)}`, tone: 'error'}
+        setNotice(finalNotice)
+      }
+    } finally {
+      if (current()) {
+        active.delete(track.id)
+        active.delete(resolvedId)
+        setMatching(new Set(active.keys()))
+      }
+    }
+    return finalNotice
+  }
+
+  return {run, matching, notice, dismiss: () => setNotice(undefined)}
+}

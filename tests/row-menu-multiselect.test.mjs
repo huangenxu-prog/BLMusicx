@@ -1,0 +1,263 @@
+import assert from 'node:assert/strict'
+import {createRequire} from 'node:module'
+import test from 'node:test'
+import {build} from 'esbuild'
+import {createElement as h} from 'react'
+import {installDom, removeDom} from './helpers/jsdom.mjs'
+
+const require = createRequire(import.meta.url)
+const {QueryClient, QueryClientProvider} = require('@tanstack/react-query')
+const dom = installDom()
+const {act, cleanup, fireEvent, render, within} = await import('@testing-library/react')
+const {window} = dom
+Object.defineProperty(window.navigator, 'userAgent', {value: 'Android Chrome/130'})
+window.matchMedia = media => ({media, matches: true, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {}})
+globalThis.ResizeObserver = class {
+  observe() {}
+  disconnect() {}
+}
+globalThis.IntersectionObserver = class {
+  constructor(callback) {
+    this.callback = callback
+  }
+  observe(element) {
+    if (element.classList.contains('list-render-tail')) this.callback([{isIntersecting: true}])
+  }
+  disconnect() {}
+}
+globalThis.sessionStorage = window.sessionStorage
+globalThis.isTauri = true
+
+const videos = Array.from({length: 300}, (_, index) => ({bvid: `BV1234567${String(index).padStart(3, '0')}`, aid: index + 1, title: `有声书 ${index + 1}`, duration: 220, cover: '', pic: ''}))
+const target = videos[219]
+const storedTracks = videos.map((video, index) => ({id: `track-${index}`, bvid: video.bvid, title: video.title, durationSeconds: 220, cid: index + 1, page: index + 1}))
+const tracks = storedTracks.map(track => ({...track, source: {provider: 'bilibili', bvid: track.bvid, cid: track.cid, page: track.page}}))
+const partDetail = video => ({
+  aid: video.aid,
+  bvid: video.bvid,
+  title: video.title,
+  coverUrl: '',
+  uploaderName: '测试 UP 主',
+  uploaderId: 42,
+  parts: ['开篇', '续篇'].map((title, index) => ({title, page: index + 1, cid: index + 1, durationSeconds: 85, coverUrl: ''}))
+})
+window.__TAURI_INTERNALS__ = {
+  async invoke(command, args) {
+    if (command === 'bili_video_parts') return partDetail(videos.find(video => video.bvid === args.bvid))
+    if (command === 'playlist_tracks') return storedTracks
+    if (command === 'account_session') return 'fixture'
+    if (command === 'list_preferences') return {preferences: [], dates: {}}
+    return []
+  },
+  transformCallback() {
+    return 1
+  }
+}
+const bundle = await build({
+  stdin: {
+    contents: `
+      export {CreatorPage} from './src/features/collections/CreatorsView'
+      export {TrackActionsHost} from './src/features/library/TrackActions'
+      export {LibraryView} from './src/features/library/LibraryView'
+      export {LinkedFolderView} from './src/features/library/LinkedFolderView'
+      export {VideoPartsList} from './src/features/library/VideoPartsList'
+      export {useTrackActions} from './src/features/library/trackActionStore'
+      export {accountQueryKey} from './src/services/queryKeys'
+      export {linkedFolderKey} from './src/services/linkedFolders'
+      export {rememberVideoPages} from './src/services/videoPages'
+      export {installMobileGestures} from './src/shared/mobileGestures'
+    `,
+    resolveDir: process.cwd()
+  },
+  bundle: true,
+  write: false,
+  format: 'cjs',
+  platform: 'node',
+  jsx: 'automatic',
+  define: {'import.meta.env': '{}'},
+  external: ['react', 'react-dom', '@tanstack/react-query'],
+  loader: {'.css': 'empty'}
+})
+const mod = {exports: {}}
+new Function('exports', 'require', 'module', bundle.outputFiles[0].text)(mod.exports, require, mod)
+const {CreatorPage, TrackActionsHost, LibraryView, LinkedFolderView, VideoPartsList, useTrackActions, accountQueryKey, linkedFolderKey, rememberVideoPages, installMobileGestures} = mod.exports
+installMobileGestures()
+const client = new QueryClient({defaultOptions: {queries: {staleTime: Infinity, retry: false, gcTime: Infinity}}})
+const host = within(document.body)
+const menu = () => host.getByRole('menu', {name: '歌曲操作'})
+
+// A failed strictEqual on a React DOM node can make Node inspect the entire
+// component tree. Keep assertion payloads primitive, even on failure.
+function assertMenuItemAbsent(items, name) {
+  assert.equal(items.queryAllByRole('menuitem', {name}).length, 0, `Unexpected menu action: ${name}`)
+}
+
+function assertRowMenu(...actions) {
+  const items = within(menu())
+  assertMenuItemAbsent(items, '多选')
+  for (const name of actions) assert.ok(items.getByRole('menuitem', {name}))
+}
+
+function dismissRowMenu() {
+  fireEvent.click(within(menu().parentElement).getByRole('presentation'))
+  assert.equal(host.queryAllByRole('menu', {name: '歌曲操作'}).length, 0)
+}
+
+function selectFromToolbar(view, toolbar = within(view.container.querySelector('.track-selection-toolbar'))) {
+  fireEvent.click(toolbar.getByRole('button', {name: '多选'}))
+  assert.equal(view.container.querySelectorAll('input.track-select:checked').length, 0)
+  fireEvent.click(view.getByRole('checkbox', {name: `选择 ${target.title}`}))
+  assertOnlyChecked(view, target.title)
+}
+
+async function findDeepRow(view) {
+  const selector = `[aria-label="播放 ${target.title}"]`
+  // The list reveals 24 rows per two frames. Flush React after each frame
+  // so slow CI renders do not consume a fixed wall-clock timeout.
+  let row = view.container.querySelector(selector)
+  for (let frame = 0; !row && frame < 60; frame++) {
+    await act(async () => {
+      await new Promise(resolve => requestAnimationFrame(resolve))
+    })
+    row = view.container.querySelector(selector)
+  }
+  assert.ok(row, `Expected to find the deep row ${selector}`)
+  return row
+}
+
+function mount(Component, props) {
+  client.setQueryData(accountQueryKey('collections'), {folders: [], items: []})
+  client.setQueryData(accountQueryKey('list-preferences'), {preferences: [], dates: {}})
+  const container = document.body.appendChild(document.createElement('main'))
+  container.className = 'mobile-page'
+  return render(h(QueryClientProvider, {client}, h(Component, props), h(TrackActionsHost)), {container})
+}
+
+function assertOnlyChecked(view, title) {
+  assert.equal(host.queryAllByRole('menu', {name: '歌曲操作'}).length, 0)
+  const selected = view.container.querySelectorAll('input.track-select:checked')
+  assert.equal(selected.length, 1)
+  assert.equal(selected[0].getAttribute('aria-label'), `选择 ${title}`)
+}
+
+function creator() {
+  const pages = Array.from({length: 10}, (_, index) => ({page: index + 1, data: {page: {count: 300}, list: {vlist: videos.slice(index * 30, (index + 1) * 30)}}}))
+  client.setQueryData(accountQueryKey('creator-catalog', 42, 'videos', '', 'pubdate'), {pages, pageParams: pages.map(({page}) => page)})
+  client.setQueryData(['creator-profile', 'up:42'], {data: {follower: 1200}})
+  return mount(CreatorPage, {item: {bvid: 'up:42', title: '测试 UP 主'}})
+}
+
+test.afterEach(async () => {
+  cleanup()
+  useTrackActions.setState({menu: null})
+  client.clear()
+  // Let React Query drain notifications scheduled by the multipart query.
+  await new Promise(resolve => setTimeout(resolve, 0))
+})
+test.after(() => {
+  removeDom(dom)
+  delete globalThis.ResizeObserver
+  delete globalThis.IntersectionObserver
+  delete globalThis.sessionStorage
+  delete globalThis.isTauri
+})
+
+test('CreatorPage removes the browse disclosure on toolbar selection and opens the selection disclosure independently', async () => {
+  const view = creator()
+  fireEvent.contextMenu(await findDeepRow(view))
+  fireEvent.click(within(menu()).getByRole('menuitem', {name: '查看分集'}))
+  const browse = await view.findByRole('region', {name: `${target.title}的选集`})
+  assert.ok(await within(browse).findByText('续篇'))
+  const outer = within(view.container.querySelector('.video-collection-list > .track-selection-toolbar'))
+  fireEvent.click(outer.getByRole('button', {name: '多选'}))
+  assert.equal(browse.isConnected, false)
+  assert.equal(view.container.querySelectorAll('.creator-inline-parts').length, 0)
+  assert.equal(view.container.querySelectorAll('.multipart-selection-details').length, 0)
+  const expand = view.getByRole('button', {name: `展开 ${target.title} 的分 P`})
+  fireEvent.click(expand)
+  const selectionDetails = view.getByRole('group', {name: `${target.title} 的分 P`})
+  assert.equal((await within(selectionDetails).findAllByRole('checkbox')).length, 2)
+  fireEvent.click(outer.getByRole('button', {name: '完成'}))
+  assert.equal(view.container.querySelectorAll('.creator-inline-parts, .multipart-selection-details').length, 0)
+})
+
+test('mobile long-press on the 220th creator video opens its parts action and toolbar selection keeps the row in place', async () => {
+  const view = creator()
+  const row = await findDeepRow(view)
+  view.container.scrollTop = 12_000
+  const point = {clientX: 120, clientY: 160}
+  fireEvent.touchStart(row, {touches: [point]})
+  const actions = await host.findByRole('menu', {name: '歌曲操作'})
+  fireEvent.touchEnd(row, {touches: [], changedTouches: [point]})
+  assertRowMenu('下一首播放', '查看分集', '收藏到歌单…', '下载歌曲', '编辑歌曲信息')
+  for (const hidden of ['播放', '查看简介', '跳过片头片尾', '自动匹配']) assertMenuItemAbsent(within(actions), hidden)
+  const openParts = within(actions).getByRole('menuitem', {name: '查看分集'})
+  fireEvent.click(openParts, {detail: 1})
+  assert.ok(menu() === actions, 'releasing the hold must leave the menu open')
+  fireEvent.touchStart(openParts, {touches: [point]})
+  fireEvent.touchEnd(openParts, {touches: [], changedTouches: [point]})
+  fireEvent.click(openParts, {detail: 1})
+  const browse = await view.findByRole('region', {name: `${target.title}的选集`})
+  assert.ok(await within(browse).findByText('续篇'))
+  const outer = within(view.container.querySelector('.video-collection-list > .track-selection-toolbar'))
+  selectFromToolbar(view, outer)
+  assert.equal(browse.isConnected, false)
+  assert.equal(view.container.scrollTop, 12_000)
+  fireEvent.click(view.getByRole('button', {name: `展开 ${target.title} 的分 P`}))
+  const parts = await within(view.getByRole('group', {name: `${target.title} 的分 P`})).findAllByRole('checkbox')
+  assert.ok(parts.every(part => part.checked))
+})
+
+test('linked folder rows keep their menu actions and can be selected from the toolbar', () => {
+  const playlist = {id: 'linked:42', biliFolderId: 42, name: '通勤电台', trackCount: videos.length}
+  client.setQueryData(linkedFolderKey(42), {folderId: 42, name: playlist.name, refreshedAt: Math.floor(Date.now() / 1000), videos})
+  rememberVideoPages(target.bvid, partDetail(target).parts)
+  rememberVideoPages(videos[220].bvid, [partDetail(videos[220]).parts[0]])
+  const view = mount(LinkedFolderView, {playlist, onUnlink() {}})
+
+  // Bring the target and nearby matches into the first batch through the folder search.
+  const search = '搜索歌单中的视频'
+  fireEvent.click(view.getByRole('button', {name: search}))
+  fireEvent.change(view.getByRole('searchbox', {name: search}), {target: {value: '有声书 22'}})
+  assert.ok(view.getByText(videos[220].title))
+
+  const actions = ['播放', '查看分 P', '下载歌曲', '从 B 站收藏夹移除']
+  fireEvent.click(view.getByRole('button', {name: `操作 ${target.title}`}))
+  assertRowMenu(...actions)
+  for (const hidden of ['编辑歌曲信息', '匹配或更换歌词', '查看简介', '跳过片头片尾', '自动匹配']) assertMenuItemAbsent(within(menu()), hidden)
+  dismissRowMenu()
+  fireEvent.contextMenu(view.getByText(target.title).closest('.result-main'))
+  assertRowMenu(...actions)
+  dismissRowMenu()
+  const singleTitle = videos[220].title
+  const singleRow = view.getByText(singleTitle).closest('.result-card')
+  fireEvent.click(within(singleRow).getByRole('button', {name: `操作 ${singleTitle}`}))
+  assertRowMenu('下一首播放', '收藏到歌单…', '下载歌曲', '编辑歌曲信息', '匹配或更换歌词', '从 B 站收藏夹移除')
+  for (const hidden of ['播放', '查看分 P', '查看简介', '跳过片头片尾', '自动匹配']) assertMenuItemAbsent(within(menu()), hidden)
+  dismissRowMenu()
+  selectFromToolbar(view)
+})
+
+for (const mode of ['playlist', 'standalone parts']) {
+  test(`${mode} rows keep their menu actions and can be selected from the toolbar`, async () => {
+    const playlist = {id: 'row-menu-playlist', name: '通勤电台', trackCount: videos.length}
+    let view
+    if (mode === 'playlist') {
+      client.setQueryData(accountQueryKey('library', 'saved', playlist.id), tracks)
+      view = mount(LibraryView, {playlist})
+    } else {
+      view = mount(VideoPartsList, {tracks, probeVideoPages: false})
+    }
+    const row = (await findDeepRow(view)).closest(mode === 'playlist' ? '.library-track' : '.video-part-row')
+    const actions = ['下一首播放', '下载歌曲']
+    fireEvent.click(within(row).getByRole('button', {name: '歌曲操作'}))
+    assertRowMenu(...actions)
+    assertMenuItemAbsent(within(menu()), '播放')
+    dismissRowMenu()
+    fireEvent.contextMenu(row)
+    assertRowMenu(...actions)
+    assertMenuItemAbsent(within(menu()), '播放')
+    dismissRowMenu()
+    selectFromToolbar(view)
+  })
+}

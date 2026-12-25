@@ -1,0 +1,157 @@
+use super::{
+    Budget, Ctx, Function, Module, PluginFailure, Promise, Value,
+    codec::{self, CodecControl, NativeCodecStats},
+    protocol::{SOURCE_LIMIT, StandardInvocation, UI_LIMIT},
+};
+use std::{cell::Cell, collections::HashMap, rc::Rc, sync::Arc};
+
+pub(super) struct Pages<'js> {
+    factories: HashMap<String, Function<'js>>,
+    instances: HashMap<String, Function<'js>>,
+    mode: Rc<Cell<u8>>,
+    stats: Arc<NativeCodecStats>,
+    text_mode: Option<Function<'js>>,
+    initialized: bool,
+}
+
+impl<'js> Pages<'js> {
+    pub(super) fn new(mode: Rc<Cell<u8>>, stats: Arc<NativeCodecStats>) -> Self {
+        Self {
+            factories: HashMap::new(),
+            instances: HashMap::new(),
+            mode,
+            stats,
+            text_mode: None,
+            initialized: false,
+        }
+    }
+
+    fn apply_mode(&self) -> rquickjs::Result<()> {
+        if let Some(hook) = &self.text_mode {
+            hook.call::<_, ()>((u32::from(self.mode.get()),))?;
+        }
+        Ok(())
+    }
+}
+
+fn stale() -> PluginFailure {
+    PluginFailure::new("stale_context", "标准页面实例已失效")
+}
+
+impl<'js> Pages<'js> {
+    fn factory(
+        &mut self,
+        ctx: &Ctx<'js>,
+        path: String,
+        code: String,
+        budget: &Budget,
+    ) -> Result<Function<'js>, PluginFailure> {
+        if code.is_empty()
+            || code.len() > SOURCE_LIMIT
+            || !path.starts_with("code/")
+            || !path.ends_with(".js")
+        {
+            return Err(PluginFailure::new("invalid_argument", "标准页入口无效"));
+        }
+        // Paths are resolved by the host against this instance's immutable signed package.
+        if let Some(cached) = self.factories.get(&path) {
+            return Ok(cached.clone());
+        }
+        if !self.initialized {
+            codec::install(
+                ctx,
+                CodecControl::from_budget(budget),
+                Arc::clone(&self.stats),
+            )
+            .map_err(|_| budget.failure(ctx))?;
+            self.text_mode = codec::install_text_hook(ctx).map_err(|_| budget.failure(ctx))?;
+            self.initialized = true;
+            self.apply_mode().map_err(|_| budget.failure(ctx))?;
+        }
+        let (entry, ready) = Module::declare(ctx.clone(), path.clone(), code)
+            .and_then(|module| module.eval())
+            .map_err(|_| budget.failure(ctx))?;
+        ready.finish::<()>().map_err(|_| budget.failure(ctx))?;
+        let factory = entry
+            .get::<_, Function>("default")
+            .map_err(|_| budget.failure(ctx))?;
+        self.factories.insert(path, factory.clone());
+        Ok(factory)
+    }
+
+    pub(super) fn invoke(
+        &mut self,
+        ctx: &Ctx<'js>,
+        input: Value,
+        budget: &Budget,
+    ) -> Result<Value, PluginFailure> {
+        self.apply_mode().map_err(|_| budget.failure(ctx))?;
+        let StandardInvocation {
+            page,
+            entry,
+            source,
+            message,
+        } = serde_json::from_value(input).map_err(|_| PluginFailure::protocol())?;
+        let kind = message["kind"]
+            .as_str()
+            .ok_or_else(PluginFailure::protocol)?;
+        let encoded = message.to_string();
+        if page.is_empty() || page.len() > 128 || encoded.len() > UI_LIMIT {
+            return Err(PluginFailure::new("limit_exceeded", "标准页消息过大"));
+        }
+        let opening = kind == "open";
+        let handler = match kind {
+            "open" => {
+                if self.instances.contains_key(&page) || self.instances.len() >= 4 {
+                    return Err(PluginFailure::new("busy", "标准页面已打开或超限"));
+                }
+                let factory = self.factory(
+                    ctx,
+                    entry.ok_or_else(stale)?,
+                    source.ok_or_else(stale)?,
+                    budget,
+                )?;
+                let state = ctx
+                    .json_parse(message["value"].to_string())
+                    .map_err(|_| budget.failure(ctx))?;
+                factory
+                    .call::<_, Promise>((page.clone(), state))
+                    .and_then(|p| p.finish::<Function>())
+                    .map_err(|_| budget.failure(ctx))?
+            }
+            "close" => self.instances.remove(&page).ok_or_else(stale)?,
+            "event" | "state" | "ack" | "resync" => {
+                self.instances.get(&page).cloned().ok_or_else(stale)?
+            }
+            _ => return Err(PluginFailure::protocol()),
+        };
+        let data = ctx.json_parse(encoded).map_err(|_| budget.failure(ctx))?;
+        let value = handler
+            .call::<_, Promise>((data,))
+            .and_then(|p| p.finish::<rquickjs::Value>())
+            .map_err(|_| budget.failure(ctx))?;
+        loop {
+            match ctx.drain_jobs() {
+                Ok(()) => break,
+                Err(_) if budget.interrupted() => return Err(budget.failure(ctx)),
+                // 失败任务的异常由 rquickjs 保留；被 await 的 Promise 仍会
+                // 通过 result 上报，所以继续 drain。
+                Err(_) => {}
+            }
+        }
+        let json = ctx
+            .json_stringify(value)
+            .map_err(|_| budget.failure(ctx))?
+            .ok_or_else(PluginFailure::protocol)?
+            .to_string()
+            .map_err(|_| PluginFailure::protocol())?;
+        if json.len() > UI_LIMIT {
+            return Err(PluginFailure::new("limit_exceeded", "标准页批次过大"));
+        }
+        let result = serde_json::from_str(&json).map_err(|_| PluginFailure::protocol())?;
+        if opening {
+            self.instances.insert(page, handler);
+        }
+        Ok(result)
+    }
+}

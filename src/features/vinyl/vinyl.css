@@ -1,0 +1,99 @@
+/* Personal BL Musicx theme. The rack and player share the same restrained
+ * palette and actual application state; record geometry is decorative only. */
+.vinyl-app,.vinyl-page {
+  --base:#090b0e;
+  --panel:#14171b;
+  --panel-raised:#1c2025;
+  --line:#2a2d31;
+  --ink:#f2efea;
+  --muted:#97989b;
+  --cyan:#e7b572;
+  --extension-accent-foreground:#17110a;
+  color-scheme:dark;
+  color:var(--ink);
+  font-family:-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;
+  background:radial-gradient(ellipse at 52% 27%, #171a1f 0%, #090b0e 52%, #07090c 100%);
+}
+.vinyl-app {width:100%;height:var(--visible-height,var(--app-viewport-height,100dvh));overflow:hidden;}
+.vinyl-player {box-sizing:border-box;max-width:580px;margin:0 auto;height:100%;padding:calc(var(--safe-area-top,0px) + 6px) max(26px,var(--safe-area-right,0px)) calc(var(--safe-area-bottom,0px) + 8px) max(26px,var(--safe-area-left,0px));display:flex;flex-direction:column;gap:clamp(9px,1.6vh,18px);justify-content:space-between;overflow:auto;scrollbar-width:none;}
+.vinyl-header {display:grid;grid-template-columns:44px 1fr 44px;align-items:center;flex:none;min-height:46px;}
+.vinyl-header h1 {font-size:16px;font-weight:480;text-align:center;margin:0;letter-spacing:.12em;}
+.vinyl-app button,.vinyl-page button,.vinyl-page input {font:inherit;}
+.vinyl-app button,.vinyl-page button {color:var(--ink);-webkit-tap-highlight-color:transparent;}
+.vinyl-icon {border:0;background:transparent;display:inline-grid;place-items:center;width:44px;height:44px;min-width:44px;flex:none;cursor:pointer;padding:0;color:var(--ink);}
+.vinyl-icon:disabled,.vinyl-transport button:disabled {opacity:.38;cursor:default;}
+.vinyl-glass {border-radius:50%;background:linear-gradient(131deg,#ffffff19,#ffffff07 58%,#ffffff03);box-shadow:inset 0 1px 0 #ffffff15,0 5px 16px #0003;border:1px solid #ffffff0d;}
+.vinyl-stage {position:relative;margin:0 auto;width:min(100%,43vh,438px);aspect-ratio:1;flex:none;}
+.vinyl-record {position:absolute;left:0;top:6%;width:94%;aspect-ratio:1;border-radius:50%;display:grid;place-items:center;overflow:hidden;background:repeating-radial-gradient(circle,#15171a 0 1px,#080a0b 1px 2px,#25282a 2px 3px,#08090b 3px 4px);box-shadow:inset 0 0 4px #ffffff38,inset 0 0 22px #000,0 12px 25px #0009;transform:translateZ(0);animation:vinyl-rotate 12s linear infinite;animation-play-state:paused;}
+.vinyl-record::before {content:"";position:absolute;inset:0;background:conic-gradient(from 40deg, #ffffff04 0deg,#bababa30 20deg,#08090baf 68deg,#07090be6 112deg,#ffffff08 170deg,#bbbbbb35 195deg,#08090bc0 236deg,#090b0dd6 290deg,#ffffff04 360deg);border-radius:50%;pointer-events:none;}
+.vinyl-record::after {content:"";position:absolute;inset:2%;border:1px solid #ffffff15;border-radius:50%;pointer-events:none;}
+.vinyl-spinning {animation-play-state:running;}
+@keyframes vinyl-rotate {to{transform:rotate(360deg)}}
+.vinyl-record-label.artwork {position:absolute;inset:31%;border-radius:50%;height:auto;width:auto;overflow:hidden;box-shadow:0 0 0 1px #5c6065,0 0 15px #0008;background:radial-gradient(circle at 33% 33%,#28354b,#101623);}
+.vinyl-record-label img {width:100%;height:100%;object-fit:cover;}
+.vinyl-record-spindle {position:absolute;z-index:2;width:3.7%;aspect-ratio:1;border-radius:50%;background:conic-gradient(#b0b4b7,#52565b,#f1f0e9,#55585d,#b0b4b7);box-shadow:0 2px 4px #000b;}
+.vinyl-tonearm {position:absolute;inset:0;width:100%;height:100%;filter:drop-shadow(2px 4px 4px #0009);pointer-events:none;}
+.vinyl-arm-motion {transition:transform 1s ease;}
+.vinyl-main-meta {display:flex;align-items:center;gap:10px;min-width:0;flex:none;margin-top:clamp(0px,1vh,10px);}
+.vinyl-song-text {flex:1;min-width:0;}
+.vinyl-song-text h2 {margin:0 0 5px;font-size:clamp(22px,6vw,31px);font-weight:620;line-height:1.24;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.vinyl-song-text p {margin:0;color:var(--muted);font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.vinyl-heart[aria-pressed=true] {color:var(--cyan);}
+.vinyl-lyrics {min-width:0;min-height:52px;flex:none;}
+.vinyl-lyrics p {margin:0 0 6px;font-size:16px;font-weight:450;line-height:1.4;color:#e8d7bf;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.vinyl-lyrics p+p {font-size:14px;color:var(--muted);}
+.vinyl-progress {flex:none;}
+.vinyl-progress .progress {display:grid;grid-template-columns:1fr 1fr;column-gap:10px;row-gap:5px;align-items:center;grid-template-rows:auto auto;}
+.vinyl-progress .progress>small {font-variant-numeric:tabular-nums;font-size:11px;color:var(--muted);grid-row:2;}
+.vinyl-progress .progress>small:last-child {text-align:right;}
+.vinyl-progress .progress>:not(small) {grid-row:1;grid-column:1/-1;width:100%;min-width:0;}
+.vinyl-transport {display:grid;grid-template-columns:1fr 90px 1fr;align-items:center;justify-items:center;flex:none;}
+.vinyl-play {width:clamp(70px,10vh,90px);aspect-ratio:1;display:grid;place-items:center;color:#f7f4ed!important;background:linear-gradient(140deg,#bdbdbd 0%,#54575a 34%,#272a2d 66%,#c3a47a 100%);box-shadow:inset 0 0 1px 1px #f2e7d459,0 8px 20px #0009;border:1px solid #fff4;padding:0;cursor:pointer;}
+.vinyl-play svg {filter:drop-shadow(0 1px 3px #0005);}
+.vinyl-loading {animation:vinyl-rotate 1.2s linear infinite;}
+.vinyl-footer {display:flex;align-items:center;justify-content:space-around;flex:none;}
+.vinyl-footer .playback-mode {display:grid;place-items:center;width:44px;height:44px;border:0;background:none;color:var(--muted);}
+.vinyl-footer .playback-mode svg {width:24px;height:24px;}
+.vinyl-page.mobile-page {background:radial-gradient(ellipse at 50% 22%,#16191d,#090b0e 58%);color:var(--ink);}
+.vinyl-page .mobile-page-header {grid-template-columns:52px minmax(0,1fr) 52px;background:transparent;border-bottom:0;flex-basis:56px;padding:0 14px;}
+.vinyl-page .mobile-page-header h2 {font-size:19px;font-weight:520;letter-spacing:.05em;}
+.vinyl-page .mobile-page-header>button {border-radius:50%;background:#ffffff08;border:1px solid #ffffff09;}
+.vinyl-page .mobile-page-content {padding:10px 22px max(28px,var(--safe-area-bottom,0px));}
+.vinyl-search-form {height:48px;border-radius:26px;background:#ffffff09;border:1px solid #ffffff12;display:flex;align-items:center;gap:0;margin-bottom:26px;position:sticky;top:0;z-index:3;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);}
+.vinyl-search-form input {background:transparent;border:0;color:var(--ink);outline:none;min-width:0;flex:1;font-size:16px;-webkit-appearance:none;appearance:none;}
+.vinyl-search-form input::-webkit-search-cancel-button {display:none;}
+.vinyl-search-form input::placeholder {color:var(--muted);}
+.vinyl-search-form .vinyl-icon {color:var(--muted);}
+.vinyl-shelf-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px 18px;align-items:start;}
+.vinyl-shelf-record {padding:0;display:block;min-width:0;text-align:left;border:0;background:transparent;touch-action:pan-y;user-select:none;-webkit-user-select:none;}
+.vinyl-square-cover.artwork {width:100%;height:auto;aspect-ratio:1;display:flex;border-radius:5px;box-shadow:0 8px 16px #0008;border:1px solid #ffffff16;background:#1c1e22;overflow:hidden;}
+.vinyl-shelf-title {display:flex;gap:6px;align-items:center;margin:10px 0 3px;line-height:1.35;font-size:16px;font-weight:520;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere;}
+.vinyl-shelf-record small,.vinyl-result-main small {display:block;color:var(--muted);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.vinyl-current-dot {display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--cyan);margin:0 5px 2px 0;}
+.vinyl-search-result {min-width:0;display:flex;gap:8px;align-items:center;padding:13px 0;border-bottom:1px solid var(--line);}
+.vinyl-result-main {display:flex;flex:1;min-width:0;min-height:70px;gap:13px;align-items:center;background:none;border:0;text-align:left;padding:0;}
+.vinyl-result-cover.artwork {height:72px;width:72px;flex:none;border-radius:5px;overflow:hidden;box-shadow:0 5px 10px #0006;}
+.vinyl-result-main>span:not(.artwork) {min-width:0;flex:1;display:block;}
+.vinyl-result-main strong {font-weight:520;line-height:1.35;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere;margin-bottom:8px;}
+.vinyl-load-more,.vinyl-back-inline {background:none;border:0;color:var(--cyan)!important;display:block;padding:14px 0;}
+.vinyl-empty {text-align:center;padding:60px 0;color:var(--muted);grid-column:1/-1;}
+.vinyl-empty svg {margin:auto auto 15px;display:block;}
+.vinyl-empty p {color:var(--ink);}
+.vinyl-empty small {color:var(--muted);}
+.vinyl-error {color:#e9a099;font-size:12px;overflow-wrap:anywhere;}
+.vinyl-album-heading {display:flex;gap:15px;align-items:center;margin-bottom:18px;min-width:0;}
+.vinyl-album-cover.artwork {width:84px;height:84px;flex:none;border-radius:5px;}
+.vinyl-album-heading>div {flex:1;min-width:0;}
+.vinyl-album-heading h2 {font-size:17px;font-weight:590;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;margin:0 0 6px;}
+.vinyl-album-heading small {color:var(--muted);}
+.vinyl-track-list>button {width:100%;display:grid;grid-template-columns:24px 1fr 43px 18px;gap:9px;align-items:center;text-align:left;min-height:54px;padding:8px 0;background:none;border:0;border-bottom:1px solid var(--line);}
+.vinyl-track-list>button>strong {font-weight:450;text-overflow:ellipsis;overflow:hidden;white-space:nowrap;min-width:0;}
+.vinyl-track-list>button>small,.vinyl-track-list>button>span {color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums;}
+.vinyl-track-list>button.vinyl-current-track {color:var(--cyan);}
+.vinyl-settings-card {background:#ffffff04;border:1px solid #ffffff0c;border-radius:15px;padding:15px 13px;margin-bottom:16px;}
+.vinyl-settings-card h3 {font-size:12px;color:var(--muted);font-weight:520;letter-spacing:.04em;margin:0 0 14px;}
+.vinyl-settings-about {font-size:12px;color:var(--muted);text-align:center;}
+.vinyl-queue .mobile-page-content {display:flex;flex-direction:column;}
+.vinyl-queue .queue-list {max-height:none;flex:1;}
+@media (max-height:700px) {.vinyl-player{gap:8px;padding-inline:22px;}.vinyl-stage{width:min(100%,39vh,438px);}.vinyl-lyrics{min-height:42px;}.vinyl-lyrics p{font-size:14px;}.vinyl-transport{grid-template-columns:1fr 72px 1fr;}}
+@media (prefers-reduced-motion:reduce) {.vinyl-record,.vinyl-loading{animation:none;}.vinyl-arm-motion{transition:none;}}
